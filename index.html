@@ -20,49 +20,6 @@
     user-select: none;
   }
 
-  /* ================= АНИМАЦИЯ СКЕЛЕТОНА (ПОЛОСКИ ЗАГРУЗКИ) ================= */
-  .skeleton {
-    position: relative;
-    overflow: hidden;
-    background-color: #2b2b2b;
-    border-radius: 6px;
-  }
-
-  .skeleton::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    transform: translateX(-100%);
-    background: linear-gradient(
-      90deg,
-      rgba(255, 255, 255, 0) 0%,
-      rgba(255, 255, 255, 0.08) 50%,
-      rgba(255, 255, 255, 0) 100%
-    );
-    animation: shimmer 1.6s infinite ease-in-out;
-  }
-
-  @keyframes shimmer {
-    100% {
-      transform: translateX(100%);
-    }
-  }
-
-  .sk-name-side {
-    width: 110px;
-    height: 14px;
-    border-radius: 4px;
-  }
-
-  .sk-name-welcome {
-    display: inline-block;
-    width: 170px;
-    height: 22px;
-    vertical-align: middle;
-    border-radius: 6px;
-    margin-left: 6px;
-  }
-
   /* ================= ЭКРАН ЗАГРУЗКИ ================= */
   #loader-screen {
     position: fixed;
@@ -178,11 +135,27 @@
   }
 
   .avatar {
-    width: 24px;
-    height: 24px;
+    width: 28px;
+    height: 28px;
     border-radius: 50%;
     background: #333333;
+    object-fit: cover;
     flex-shrink: 0;
+  }
+
+  .profile-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #e5e5e5;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .welcome-name {
+    margin-left: 6px;
+    color: #f0f0f0;
   }
 
   .btn-new {
@@ -306,37 +279,6 @@
     border-color: #555555;
   }
 
-  .card-thumb-skeleton {
-    height: 150px;
-    width: 100%;
-    border-radius: 0;
-  }
-
-  .card-body {
-    padding: 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .sk-line-sm {
-    width: 48%;
-    height: 10px;
-    border-radius: 4px;
-  }
-
-  .sk-line-md {
-    width: 82%;
-    height: 14px;
-    border-radius: 4px;
-  }
-
-  .sk-line-xs {
-    width: 62%;
-    height: 10px;
-    border-radius: 4px;
-  }
-
   .empty-state {
     background: #1c1c1c;
     border: 1px dashed #333333;
@@ -370,8 +312,8 @@
       </div>
 
       <div class="user-profile">
-        <div class="avatar skeleton"></div>
-        <div class="skeleton sk-name-side"></div>
+        <img class="avatar" id="discord-avatar" alt="Discord avatar">
+        <span class="profile-name" id="discord-username">Loading account...</span>
       </div>
 
       <button class="btn-new" onclick="addNewExperience()">
@@ -396,7 +338,7 @@
     <main class="main-content">
       <!-- ВКЛАДКА HOME -->
       <section id="tab-home" class="view-section active">
-        <h1 class="welcome-title">Welcome, <span class="skeleton sk-name-welcome"></span></h1>
+        <h1 class="welcome-title">Welcome, <span class="welcome-name" id="welcome-username"></span></h1>
 
         <div class="section-header">
           <h3>My Recent Experiences</h3>
@@ -431,36 +373,11 @@
     const loader = document.getElementById('loader-screen');
     const app = document.getElementById('studio-app');
 
-    let experiencesCount = 6;
-
-    function createSkeletonCard() {
-      const card = document.createElement('div');
-      card.className = 'card';
-      card.innerHTML = `
-        <div class="skeleton card-thumb-skeleton"></div>
-        <div class="card-body">
-          <div class="skeleton sk-line-sm"></div>
-          <div class="skeleton sk-line-md"></div>
-          <div class="skeleton sk-line-xs"></div>
-        </div>
-      `;
-      return card;
-    }
-
     function renderGrids() {
       const homeGrid = document.getElementById('home-grid');
       const expGrid = document.getElementById('experiences-grid');
-
-      homeGrid.innerHTML = '';
-      expGrid.innerHTML = '';
-
-      for (let i = 0; i < 6; i++) {
-        homeGrid.appendChild(createSkeletonCard());
-      }
-
-      for (let i = 0; i < experiencesCount; i++) {
-        expGrid.appendChild(createSkeletonCard());
-      }
+      homeGrid.innerHTML = '<div class="empty-state">You have no experiences yet.</div>';
+      expGrid.innerHTML = '<div class="empty-state">Your experiences will appear here.</div>';
     }
 
     function switchTab(tabName, el) {
@@ -477,28 +394,80 @@
     }
 
     function addNewExperience() {
-      experiencesCount++;
-      renderGrids();
       switchTab('experiences');
     }
 
-    renderGrids();
+    async function initializeStudioAccount() {
+      const params = new URLSearchParams(window.location.search);
+      const code = params.get('discord_code');
 
-    const steps = [25, 55, 85, 100];
-    let currentStep = 0;
-
-    const interval = setInterval(() => {
-      if (currentStep < steps.length) {
-        progressBar.style.width = steps[currentStep] + '%';
-        currentStep++;
-      } else {
-        clearInterval(interval);
-        setTimeout(() => {
-          loader.classList.add('hidden');
-          app.classList.add('visible');
-        }, 400);
+      if (!code) {
+        window.location.replace('https://pinkori-id.vercel.app/api/discord/authorize?client=studio');
+        return false;
       }
-    }, 600);
+
+      window.history.replaceState({}, document.title, window.location.pathname);
+
+      try {
+        const response = await fetch('https://pinkori-id.vercel.app/api/discord/redeem', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code })
+        });
+
+        const result = await response.json();
+        if (!response.ok || !result.authenticated || !result.account) {
+          throw new Error(result.error || 'Discord sign-in could not be completed.');
+        }
+
+        const account = result.account;
+        const username = account.username || account.discordUsername || 'Discord user';
+        document.getElementById('discord-username').textContent = username;
+        document.getElementById('welcome-username').textContent = username;
+
+        const avatar = document.getElementById('discord-avatar');
+        avatar.src = account.avatar
+          ? 'https://cdn.discordapp.com/avatars/' + encodeURIComponent(account.discordId) + '/' + encodeURIComponent(account.avatar) + '.png?size=64'
+          : 'https://cdn.discordapp.com/embed/avatars/0.png';
+        avatar.onerror = () => {
+          avatar.onerror = null;
+          avatar.src = 'https://cdn.discordapp.com/embed/avatars/0.png';
+        };
+
+        return true;
+      } catch (error) {
+        console.error('PINKORI ID sign-in failed:', error);
+        document.getElementById('discord-username').textContent = 'Sign-in failed';
+        document.getElementById('welcome-username').textContent = '';
+        const status = document.querySelector('.logo-text');
+        if (status) status.textContent = 'PINKORI ID ERROR';
+        return false;
+      }
+    }
+
+    async function startStudio() {
+      const authenticated = await initializeStudioAccount();
+      if (!authenticated) return;
+
+      renderGrids();
+      const steps = [25, 55, 85, 100];
+      let currentStep = 0;
+
+      const interval = setInterval(() => {
+        if (currentStep < steps.length) {
+          progressBar.style.width = steps[currentStep] + '%';
+          currentStep++;
+        } else {
+          clearInterval(interval);
+          setTimeout(() => {
+            loader.classList.add('hidden');
+            app.classList.add('visible');
+          }, 400);
+        }
+      }, 250);
+    }
+
+    startStudio();
   </script>
 </body>
 </html>
