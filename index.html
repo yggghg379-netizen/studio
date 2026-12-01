@@ -629,7 +629,6 @@
       const button = document.querySelector('#publish-button');
       const title = document.querySelector('#game-title').value.trim();
       const description = document.querySelector('#game-description').value.trim();
-      if (!pendingImage) { showFormError('Upload a cover image before publishing.'); return; }
       button.disabled = true;
       button.textContent = 'Publishing...';
       try {
