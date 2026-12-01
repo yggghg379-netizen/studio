@@ -355,6 +355,7 @@
     <div class="progress-container">
       <div class="progress-bar" id="progress-bar"></div>
     </div>
+    <div id="init-error" role="alert" style="display:none;max-width:520px;margin:18px 24px 0;padding:12px 16px;border:1px solid #663b3b;border-radius:8px;background:#241818;color:#ffb5b5;font:13px/1.5 Segoe UI,Tahoma,sans-serif;text-align:center;overflow-wrap:anywhere"></div>
   </div>
 
   <!-- ИНТЕРФЕЙС СТУДИИ -->
@@ -432,6 +433,7 @@
     let experiences = [];
     let editingId = null;
     let pendingImage = '';
+    let initializationStage = 'starting';
 
     function apiRequest(method, body) {
       return fetch(API_URL, {
@@ -711,6 +713,7 @@
     async function initializeStudioAccount() {
       const params = new URLSearchParams(window.location.search);
       const code = params.get('discord_code');
+      initializationStage = 'Discord sign-in handoff';
       if (!code) {
         window.location.replace('https://pinkori-id.vercel.app/api/discord/authorize?client=studio');
         return false;
@@ -727,6 +730,7 @@
           throw new Error(result.error || 'Discord sign-in could not be completed.');
         }
         accessToken = result.accessToken;
+        initializationStage = 'Loading Studio projects from storage';
         const account = result.account;
         const username = account.username || account.discordUsername || 'Discord user';
         document.getElementById('discord-username').textContent = username;
@@ -744,6 +748,11 @@
         document.getElementById('welcome-username').textContent = '';
         const status = document.querySelector('.logo-text');
         if (status) status.textContent = 'PINKORI STUDIO ERROR';
+        const detail = document.getElementById('init-error');
+        if (detail) {
+          detail.style.display = 'block';
+          detail.textContent = initializationStage + ': ' + (error && error.message ? error.message : 'Unknown error');
+        }
         return false;
       }
     }
