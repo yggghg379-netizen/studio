@@ -103,6 +103,7 @@ module.exports = async function handler(req, res) {
       if (!visibility) return send(res, 400, { error: "Choose public or private visibility." });
       if (project.ownerId && project.ownerId !== session.discordId) return send(res, 403, { error: "You cannot change another creator's experience." });
       project.ownerId = session.discordId;
+      if (typeof body.developer === "string" && body.developer.trim()) project.developer = body.developer.trim().slice(0, 60);
       project.visibility = visibility;
       const allPublicRaw = await redis(["GET", publicKey]);
       let allPublic = [];
@@ -113,7 +114,7 @@ module.exports = async function handler(req, res) {
         allPublic.unshift({
           id: project.id, title: project.title, description: project.description,
           image: project.image || "", developer: project.developer || "PINKORI Creator",
-          maturity: project.surveyCompleted ? project.maturity : "Not rated",
+          maturity: project.surveyCompleted ? project.maturity : "Not rated", visibility: "public",
           createdAt: project.createdAt, updatedAt: project.updatedAt,
           featured: true, chart: true
         });
@@ -134,7 +135,7 @@ module.exports = async function handler(req, res) {
         const publicProject = {
           id: project.id, title: project.title, description: project.description,
           image: project.image || "", developer: project.developer || "PINKORI Creator",
-          maturity: project.surveyCompleted ? project.maturity : "Not rated",
+          maturity: project.surveyCompleted ? project.maturity : "Not rated", visibility: "public",
           createdAt: project.createdAt, updatedAt: new Date().toISOString(),
           featured: true, chart: true
         };
@@ -161,7 +162,7 @@ module.exports = async function handler(req, res) {
       const publicProject = {
         id: project.id, title: project.title, description: project.description,
         image: project.image || "", developer: project.developer || "PINKORI Creator",
-        maturity: project.surveyCompleted ? project.maturity : "Not rated",
+        maturity: project.surveyCompleted ? project.maturity : "Not rated", visibility: "public",
         createdAt: project.createdAt, updatedAt: project.updatedAt,
         featured: true, chart: true
       };
