@@ -43,6 +43,7 @@ module.exports = async function handler(req, res) {
     const session = JSON.parse(sessionRaw);
     if (!session.discordId) return send(res, 401, { error: "Invalid account session." });
     const key = "pinkori:studio:experiences:" + session.discordId;
+    const publicKey = "pinkori:studio:public-experiences";
     let projects = [];
     const stored = await redis(["GET", key]);
     if (stored) { try { projects = JSON.parse(stored); } catch (_) { projects = []; } }
@@ -72,6 +73,11 @@ module.exports = async function handler(req, res) {
       if (deleteIndex < 0) return send(res, 404, { error: "Experience not found." });
       projects.splice(deleteIndex, 1);
       await redis(["SET", key, JSON.stringify(projects)]);
+      const allPublicRaw = await redis(["GET", "pinkori:studio:public-experiences"]);
+      let allPublic = [];
+      if (allPublicRaw) { try { allPublic = JSON.parse(allPublicRaw); } catch (_) { allPublic = []; } }
+      if (!Array.isArray(allPublic)) allPublic = [];
+      await redis(["SET", "pinkori:studio:public-experiences", JSON.stringify(allPublic.filter(item => item && item.id !== deleteId))]);
       return send(res, 200, { ok: true, deletedId: deleteId });
     }
     if (req.method === "POST") {
@@ -81,7 +87,8 @@ module.exports = async function handler(req, res) {
       if (title.length < 2) return send(res, 400, { error: "Game name must contain at least 2 characters." });
       if (!description) return send(res, 400, { error: "Add a game description." });
       if (image && (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(image) || image.length > 1500000)) return send(res, 400, { error: "Upload an image smaller than 1 MB." });
-      const project = { id: crypto.randomUUID(), title, description, image, published: true, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), maturity: null, surveyCompleted: false };
+      const developer = typeof body.developer === "string" ? body.developer.trim().slice(0, 60) : "PINKORI Creator";
+      const project = { id: crypto.randomUUID(), title, description, image, developer, ownerId: session.discordId, visibility: "private", published: true, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), maturity: null, surveyCompleted: false };
       projects.unshift(project);
       await redis(["SET", key, JSON.stringify(projects)]);
       return send(res, 201, { ok: true, experience: project });
@@ -91,12 +98,50 @@ module.exports = async function handler(req, res) {
     const index = projects.findIndex(item => item && item.id === id);
     if (index < 0) return send(res, 404, { error: "Experience not found." });
     const project = projects[index];
-    if (body.action === "survey") {
+    if (body.action === "visibility") {
+      const visibility = body.visibility === "public" ? "public" : body.visibility === "private" ? "private" : "";
+      if (!visibility) return send(res, 400, { error: "Choose public or private visibility." });
+      if (project.ownerId && project.ownerId !== session.discordId) return send(res, 403, { error: "You cannot change another creator's experience." });
+      project.ownerId = session.discordId;
+      project.visibility = visibility;
+      const allPublicRaw = await redis(["GET", publicKey]);
+      let allPublic = [];
+      if (allPublicRaw) { try { allPublic = JSON.parse(allPublicRaw); } catch (_) { allPublic = []; } }
+      if (!Array.isArray(allPublic)) allPublic = [];
+      allPublic = allPublic.filter(item => item && item.id !== project.id);
+      if (visibility === "public") {
+        allPublic.unshift({
+          id: project.id, title: project.title, description: project.description,
+          image: project.image || "", developer: project.developer || "PINKORI Creator",
+          maturity: project.surveyCompleted ? project.maturity : "Not rated",
+          createdAt: project.createdAt, updatedAt: project.updatedAt,
+          featured: true, chart: true
+        });
+      }
+      await redis(["SET", publicKey, JSON.stringify(allPublic)]);
+    } else if (body.action === "survey") {
       const answers = Array.isArray(body.answers) ? body.answers : [];
       if (answers.length !== 5 || answers.some(value => !Number.isInteger(value) || value < 0 || value > 2)) return send(res, 400, { error: "Complete all maturity questions." });
       const score = answers.reduce((sum, value) => sum + value, 0);
       project.maturity = score <= 2 ? "Minimal" : score <= 6 ? "Mild" : "Moderate";
       project.surveyCompleted = true;
+      if (project.visibility === "public") {
+        const allPublicRaw = await redis(["GET", publicKey]);
+        let allPublic = [];
+        if (allPublicRaw) { try { allPublic = JSON.parse(allPublicRaw); } catch (_) { allPublic = []; } }
+        if (!Array.isArray(allPublic)) allPublic = [];
+        const publicIndex = allPublic.findIndex(item => item && item.id === project.id);
+        const publicProject = {
+          id: project.id, title: project.title, description: project.description,
+          image: project.image || "", developer: project.developer || "PINKORI Creator",
+          maturity: project.surveyCompleted ? project.maturity : "Not rated",
+          createdAt: project.createdAt, updatedAt: new Date().toISOString(),
+          featured: true, chart: true
+        };
+        if (publicIndex >= 0) allPublic[publicIndex] = publicProject;
+        else allPublic.unshift(publicProject);
+        await redis(["SET", publicKey, JSON.stringify(allPublic)]);
+      }
     } else {
       if (typeof body.title === "string") project.title = body.title.trim().slice(0, 60);
       if (typeof body.description === "string") project.description = body.description.trim().slice(0, 1200);
@@ -107,6 +152,23 @@ module.exports = async function handler(req, res) {
     }
     project.updatedAt = new Date().toISOString();
     projects[index] = project;
+    if (project.visibility === "public" && body.action !== "visibility" && body.action !== "survey") {
+      const allPublicRaw = await redis(["GET", publicKey]);
+      let allPublic = [];
+      if (allPublicRaw) { try { allPublic = JSON.parse(allPublicRaw); } catch (_) { allPublic = []; } }
+      if (!Array.isArray(allPublic)) allPublic = [];
+      const publicIndex = allPublic.findIndex(item => item && item.id === project.id);
+      const publicProject = {
+        id: project.id, title: project.title, description: project.description,
+        image: project.image || "", developer: project.developer || "PINKORI Creator",
+        maturity: project.surveyCompleted ? project.maturity : "Not rated",
+        createdAt: project.createdAt, updatedAt: project.updatedAt,
+        featured: true, chart: true
+      };
+      if (publicIndex >= 0) allPublic[publicIndex] = publicProject;
+      else allPublic.unshift(publicProject);
+      await redis(["SET", publicKey, JSON.stringify(allPublic)]);
+    }
     await redis(["SET", key, JSON.stringify(projects)]);
     return send(res, 200, { ok: true, experience: project });
   } catch (error) {
