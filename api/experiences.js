@@ -48,7 +48,22 @@ module.exports = async function handler(req, res) {
     if (stored) { try { projects = JSON.parse(stored); } catch (_) { projects = []; } }
     if (!Array.isArray(projects)) projects = [];
 
-    if (req.method === "GET") return send(res, 200, { ok: true, experiences: projects });
+    if (req.method === "GET") {
+      let maturityMigrated = false;
+      for (const project of projects) {
+        if (!project || typeof project.maturity !== "string") continue;
+        const migrated = project.maturity === "Light" ? "Minimal"
+          : project.maturity === "Moderate" ? "Mild"
+          : project.maturity === "Strict" ? "Moderate"
+          : project.maturity;
+        if (migrated !== project.maturity) {
+          project.maturity = migrated;
+          maturityMigrated = true;
+        }
+      }
+      if (maturityMigrated) await redis(["SET", key, JSON.stringify(projects)]);
+      return send(res, 200, { ok: true, experiences: projects });
+    }
 
     const body = req.body && typeof req.body === "object" ? req.body : {};
     if (req.method === "DELETE") {
@@ -80,7 +95,7 @@ module.exports = async function handler(req, res) {
       const answers = Array.isArray(body.answers) ? body.answers : [];
       if (answers.length !== 5 || answers.some(value => !Number.isInteger(value) || value < 0 || value > 2)) return send(res, 400, { error: "Complete all maturity questions." });
       const score = answers.reduce((sum, value) => sum + value, 0);
-      project.maturity = score <= 2 ? "Light" : score <= 6 ? "Moderate" : "Strict";
+      project.maturity = score <= 2 ? "Minimal" : score <= 6 ? "Mild" : "Moderate";
       project.surveyCompleted = true;
     } else {
       if (typeof body.title === "string") project.title = body.title.trim().slice(0, 60);
