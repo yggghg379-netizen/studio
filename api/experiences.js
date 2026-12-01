@@ -65,7 +65,7 @@ module.exports = async function handler(req, res) {
       const image = typeof body.image === "string" ? body.image : "";
       if (title.length < 2) return send(res, 400, { error: "Game name must contain at least 2 characters." });
       if (!description) return send(res, 400, { error: "Add a game description." });
-      if (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(image) || image.length > 1500000) return send(res, 400, { error: "Upload an image smaller than 1 MB." });
+      if (image && (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(image) || image.length > 1500000)) return send(res, 400, { error: "Upload an image smaller than 1 MB." });
       const project = { id: crypto.randomUUID(), title, description, image, published: true, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), maturity: null, surveyCompleted: false };
       projects.unshift(project);
       await redis(["SET", key, JSON.stringify(projects)]);
