@@ -13,6 +13,10 @@ async function redis(command) {
   return payload.result;
 }
 function send(res, status, data) { res.status(status).json(data); }
+function normalizeDeveloper(value, fallback) {
+  const name = typeof value === "string" ? value.trim() : "";
+  return !name || ["Discord user", "PINKORI Creator"].includes(name) ? fallback : name;
+}
 
 module.exports = async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
@@ -47,7 +51,7 @@ module.exports = async function handler(req, res) {
     const accountRaw = await redis(["GET", "pinkori:account:discord:" + session.discordId]);
     let account = {};
     if (accountRaw) { try { account = JSON.parse(accountRaw) || {}; } catch (_) { account = {}; } }
-    const creatorName = String(account.username || account.discordUsername || ("Creator " + String(session.discordId).slice(-6))).trim().slice(0, 60);
+    const creatorName = String(account.username || account.displayName || account.name || account.discordUsername || ("Creator " + String(session.discordId).slice(-6))).trim().slice(0, 60);
     let projects = [];
     const stored = await redis(["GET", key]);
     if (stored) { try { projects = JSON.parse(stored); } catch (_) { projects = []; } }
@@ -80,7 +84,7 @@ module.exports = async function handler(req, res) {
       for (const project of projects) {
         if (project && project.visibility === "public") publicItems.unshift({
           id: project.id, title: project.title, description: project.description,
-          image: project.image || "", developer: project.developer || creatorName,
+          image: project.image || "", developer: normalizeDeveloper(project.developer, creatorName),
           genre: project.genre || "", ownerId: session.discordId,
           maturity: project.surveyCompleted ? project.maturity : "Not rated",
           visibility: "public", createdAt: project.createdAt, updatedAt: project.updatedAt,
@@ -139,7 +143,7 @@ module.exports = async function handler(req, res) {
       if (visibility === "public") {
         allPublic.unshift({
           id: project.id, title: project.title, description: project.description,
-          image: project.image || "", developer: project.developer || creatorName, genre: project.genre || "", ownerId: session.discordId,
+          image: project.image || "", developer: normalizeDeveloper(project.developer, creatorName), genre: project.genre || "", ownerId: session.discordId,
           maturity: project.surveyCompleted ? project.maturity : "Not rated", visibility: "public",
           createdAt: project.createdAt, updatedAt: project.updatedAt,
           featured: true, chart: true
@@ -160,7 +164,7 @@ module.exports = async function handler(req, res) {
         const publicIndex = allPublic.findIndex(item => item && item.id === project.id);
         const publicProject = {
           id: project.id, title: project.title, description: project.description,
-          image: project.image || "", developer: project.developer || creatorName, genre: project.genre || "", ownerId: session.discordId,
+          image: project.image || "", developer: normalizeDeveloper(project.developer, creatorName), genre: project.genre || "", ownerId: session.discordId,
           maturity: project.surveyCompleted ? project.maturity : "Not rated", visibility: "public",
           createdAt: project.createdAt, updatedAt: new Date().toISOString(),
           featured: true, chart: true
@@ -188,7 +192,7 @@ module.exports = async function handler(req, res) {
       const publicIndex = allPublic.findIndex(item => item && item.id === project.id);
       const publicProject = {
         id: project.id, title: project.title, description: project.description,
-        image: project.image || "", developer: project.developer || creatorName, genre: project.genre || "", ownerId: session.discordId,
+        image: project.image || "", developer: normalizeDeveloper(project.developer, creatorName), genre: project.genre || "", ownerId: session.discordId,
         maturity: project.surveyCompleted ? project.maturity : "Not rated", visibility: "public",
         createdAt: project.createdAt, updatedAt: project.updatedAt,
         featured: true, chart: true
