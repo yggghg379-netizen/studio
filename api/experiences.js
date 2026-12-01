@@ -44,25 +44,50 @@ module.exports = async function handler(req, res) {
     if (!session.discordId) return send(res, 401, { error: "Invalid account session." });
     const key = "pinkori:studio:experiences:" + session.discordId;
     const publicKey = "pinkori:studio:public-experiences";
+    const accountRaw = await redis(["GET", "pinkori:account:discord:" + session.discordId]);
+    let account = {};
+    if (accountRaw) { try { account = JSON.parse(accountRaw) || {}; } catch (_) { account = {}; } }
+    const creatorName = String(account.username || account.discordUsername || ("Creator " + String(session.discordId).slice(-6))).trim().slice(0, 60);
     let projects = [];
     const stored = await redis(["GET", key]);
     if (stored) { try { projects = JSON.parse(stored); } catch (_) { projects = []; } }
     if (!Array.isArray(projects)) projects = [];
 
     if (req.method === "GET") {
-      let maturityMigrated = false;
+      let changed = false;
       for (const project of projects) {
-        if (!project || typeof project.maturity !== "string") continue;
-        const migrated = project.maturity === "Light" ? "Minimal"
-          : project.maturity === "Moderate" ? "Mild"
-          : project.maturity === "Strict" ? "Moderate"
-          : project.maturity;
-        if (migrated !== project.maturity) {
-          project.maturity = migrated;
-          maturityMigrated = true;
+        if (!project) continue;
+        if (!project.ownerId) { project.ownerId = session.discordId; changed = true; }
+        if (!project.developer || ["Discord user", "PINKORI Creator"].includes(project.developer)) {
+          project.developer = creatorName;
+          changed = true;
+        }
+        if (typeof project.maturity === "string") {
+          const migrated = project.maturity === "Light" ? "Minimal"
+            : project.maturity === "Moderate" ? "Mild"
+            : project.maturity === "Strict" ? "Moderate"
+            : project.maturity;
+          if (migrated !== project.maturity) { project.maturity = migrated; changed = true; }
         }
       }
-      if (maturityMigrated) await redis(["SET", key, JSON.stringify(projects)]);
+      if (changed) await redis(["SET", key, JSON.stringify(projects)]);
+      const publicRaw = await redis(["GET", publicKey]);
+      let publicItems = [];
+      if (publicRaw) { try { publicItems = JSON.parse(publicRaw); } catch (_) { publicItems = []; } }
+      if (!Array.isArray(publicItems)) publicItems = [];
+      const ownedIds = new Set(projects.map(project => project && project.id).filter(Boolean));
+      publicItems = publicItems.filter(item => item && !ownedIds.has(item.id));
+      for (const project of projects) {
+        if (project && project.visibility === "public") publicItems.unshift({
+          id: project.id, title: project.title, description: project.description,
+          image: project.image || "", developer: project.developer || creatorName,
+          genre: project.genre || "", ownerId: session.discordId,
+          maturity: project.surveyCompleted ? project.maturity : "Not rated",
+          visibility: "public", createdAt: project.createdAt, updatedAt: project.updatedAt,
+          featured: true, chart: true
+        });
+      }
+      await redis(["SET", publicKey, JSON.stringify(publicItems)]);
       return send(res, 200, { ok: true, experiences: projects });
     }
 
@@ -87,7 +112,7 @@ module.exports = async function handler(req, res) {
       if (title.length < 2) return send(res, 400, { error: "Game name must contain at least 2 characters." });
       if (!description) return send(res, 400, { error: "Add a game description." });
       if (image && (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(image) || image.length > 1500000)) return send(res, 400, { error: "Upload an image smaller than 1 MB." });
-      const developer = typeof body.developer === "string" && body.developer.trim() ? body.developer.trim().slice(0, 60) : "PINKORI Creator";
+      const developer = creatorName;
       const genre = typeof body.genre === "string" ? body.genre.trim().slice(0, 40) : "";
       const project = { id: crypto.randomUUID(), title, description, image, developer, genre, ownerId: session.discordId, visibility: "private", published: true, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), maturity: null, surveyCompleted: false };
       projects.unshift(project);
@@ -104,7 +129,7 @@ module.exports = async function handler(req, res) {
       if (!visibility) return send(res, 400, { error: "Choose public or private visibility." });
       if (project.ownerId && project.ownerId !== session.discordId) return send(res, 403, { error: "You cannot change another creator's experience." });
       project.ownerId = session.discordId;
-      if (typeof body.developer === "string" && body.developer.trim()) project.developer = body.developer.trim().slice(0, 60);
+      project.developer = creatorName;
       project.visibility = visibility;
       const allPublicRaw = await redis(["GET", publicKey]);
       let allPublic = [];
@@ -114,7 +139,7 @@ module.exports = async function handler(req, res) {
       if (visibility === "public") {
         allPublic.unshift({
           id: project.id, title: project.title, description: project.description,
-          image: project.image || "", developer: project.developer || "PINKORI Creator", genre: project.genre || "",
+          image: project.image || "", developer: project.developer || creatorName, genre: project.genre || "", ownerId: session.discordId,
           maturity: project.surveyCompleted ? project.maturity : "Not rated", visibility: "public",
           createdAt: project.createdAt, updatedAt: project.updatedAt,
           featured: true, chart: true
