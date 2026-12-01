@@ -1,0 +1,88 @@
+const REDIS_URL = process.env.PINKORI_KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
+const REDIS_TOKEN = process.env.PINKORI_KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+const ALLOWED_ORIGINS = [process.env.PINKORI_STUDIO_ORIGIN, "https://pinkoristudio.vercel.app"].filter(Boolean);
+
+async function redis(command) {
+  const response = await fetch(REDIS_URL, {
+    method: "POST",
+    headers: { Authorization: "Bearer " + REDIS_TOKEN, "Content-Type": "application/json" },
+    body: JSON.stringify(command)
+  });
+  const payload = await response.json();
+  if (!response.ok || payload.error) throw new Error("Storage request failed");
+  return payload.result;
+}
+function send(res, status, data) { res.status(status).json(data); }
+
+module.exports = async function handler(req, res) {
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  const origin = req.headers.origin;
+  if (!origin || !ALLOWED_ORIGINS.includes(origin)) return send(res, 403, { error: "Origin is not allowed." });
+  res.setHeader("Access-Control-Allow-Origin", origin);
+  res.setHeader("Vary", "Origin");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+  if (req.method === "OPTIONS") { res.status(204).end(); return; }
+  if (!["GET", "POST", "PATCH"].includes(req.method)) { res.setHeader("Allow", "GET, POST, PATCH, OPTIONS"); return send(res, 405, { error: "Method not allowed." }); }
+  if (!REDIS_URL || !REDIS_TOKEN) return send(res, 503, { error: "Studio storage is not configured." });
+
+  try {
+    const header = req.headers.authorization || "";
+    const token = header.startsWith("Bearer ") ? header.slice(7) : "";
+    if (!/^[A-Za-z0-9_-]{30,150}$/.test(token)) return send(res, 401, { error: "Sign in again to continue." });
+    const crypto = require("crypto");
+    const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+    const sessionRaw = await redis(["GET", "pinkori:api-session:" + tokenHash]);
+    if (!sessionRaw) return send(res, 401, { error: "Your session has expired. Sign in again." });
+    const session = JSON.parse(sessionRaw);
+    if (!session.discordId) return send(res, 401, { error: "Invalid account session." });
+    const key = "pinkori:studio:experiences:" + session.discordId;
+    let projects = [];
+    const stored = await redis(["GET", key]);
+    if (stored) { try { projects = JSON.parse(stored); } catch (_) { projects = []; } }
+    if (!Array.isArray(projects)) projects = [];
+
+    if (req.method === "GET") return send(res, 200, { ok: true, experiences: projects });
+
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    if (req.method === "POST") {
+      const title = typeof body.title === "string" ? body.title.trim().slice(0, 60) : "";
+      const description = typeof body.description === "string" ? body.description.trim().slice(0, 1200) : "";
+      const image = typeof body.image === "string" ? body.image : "";
+      if (title.length < 2) return send(res, 400, { error: "Game name must contain at least 2 characters." });
+      if (!description) return send(res, 400, { error: "Add a game description." });
+      if (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(image) || image.length > 1500000) return send(res, 400, { error: "Upload an image smaller than 1 MB." });
+      const project = { id: crypto.randomUUID(), title, description, image, published: true, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), maturity: null, surveyCompleted: false };
+      projects.unshift(project);
+      await redis(["SET", key, JSON.stringify(projects)]);
+      return send(res, 201, { ok: true, experience: project });
+    }
+
+    const id = typeof body.id === "string" ? body.id : "";
+    const index = projects.findIndex(item => item && item.id === id);
+    if (index < 0) return send(res, 404, { error: "Experience not found." });
+    const project = projects[index];
+    if (body.action === "survey") {
+      const answers = Array.isArray(body.answers) ? body.answers : [];
+      if (answers.length !== 5 || answers.some(value => !Number.isInteger(value) || value < 0 || value > 2)) return send(res, 400, { error: "Complete all maturity questions." });
+      const score = answers.reduce((sum, value) => sum + value, 0);
+      project.maturity = score <= 2 ? "Light" : score <= 6 ? "Moderate" : "Strict";
+      project.surveyCompleted = true;
+    } else {
+      if (typeof body.title === "string") project.title = body.title.trim().slice(0, 60);
+      if (typeof body.description === "string") project.description = body.description.trim().slice(0, 1200);
+      if (typeof body.image === "string" && body.image) {
+        if (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(body.image) || body.image.length > 1500000) return send(res, 400, { error: "Upload an image smaller than 1 MB." });
+        project.image = body.image;
+      }
+    }
+    project.updatedAt = new Date().toISOString();
+    projects[index] = project;
+    await redis(["SET", key, JSON.stringify(projects)]);
+    return send(res, 200, { ok: true, experience: project });
+  } catch (error) {
+    console.error("PINKORI Studio experiences API error:", error);
+    return send(res, 500, { error: "Could not save your experiences right now." });
+  }
+};
