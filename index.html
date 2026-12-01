@@ -441,6 +441,7 @@
     let experiences = [];
     let editingId = null;
     let pendingImage = '';
+    let currentAccountName = 'PINKORI Creator';
     let initializationStage = 'starting';
 
     function apiRequest(method, body) {
@@ -632,7 +633,7 @@
       button.disabled = true;
       button.textContent = 'Publishing...';
       try {
-        await apiRequest('POST', { title, description, image: pendingImage || '' });
+        await apiRequest('POST', { title, description, image: pendingImage || '', developer: currentAccountName });
         await loadExperiences();
         closeModal();
         switchTab('home');
@@ -663,6 +664,10 @@
           <div><h3>Maturity</h3><p id="maturity-status">${project.surveyCompleted ? 'Rating: ' + escapeText(project.maturity) : 'This experience has not completed the maturity survey.'}</p></div>
           <button type="button" class="blue-button" id="survey-button">${project.surveyCompleted ? 'Retake Survey' : 'Take Survey'}</button>
         </section>
+        <section class="maturity-panel">
+          <div><h3>Visibility</h3><p id="visibility-status">${project.visibility === 'public' ? 'Public: visible in PINKORI Games and clients.' : 'Private: visible only in your Studio account.'}</p></div>
+          <button type="button" class="blue-button" id="visibility-button">${project.visibility === 'public' ? 'Make Private' : 'Make Public'}</button>
+        </section>
         <div class="engine-row"><div><h3>Game Engine</h3><p>Open the development workspace for this experience.</p></div><button type="button" class="blue-button" id="open-engine">Open Engine</button></div>
         <div class="delete-row"><button type="button" class="danger-button" id="delete-experience">Delete Experience</button></div>`);
       attachCoverImage(body.querySelector('#edit-cover-frame'), project.image, project.title);
@@ -670,8 +675,26 @@
       body.querySelector('#cancel-edit').addEventListener('click', closeModal);
       body.querySelector('#experience-form').addEventListener('submit', saveExperience);
       body.querySelector('#survey-button').addEventListener('click', () => openMaturitySurvey(id));
+      body.querySelector('#visibility-button').addEventListener('click', () => toggleVisibility(id));
       body.querySelector('#open-engine').addEventListener('click', openEngineNotice);
       body.querySelector('#delete-experience').addEventListener('click', () => deleteExperience(id));
+    }
+
+    async function toggleVisibility(id) {
+      const project = experiences.find(item => item.id === id);
+      if (!project) return;
+      const nextVisibility = project.visibility === 'public' ? 'private' : 'public';
+      const button = document.querySelector('#visibility-button');
+      if (button) { button.disabled = true; button.textContent = nextVisibility === 'public' ? 'Publishing...' : 'Making Private...'; }
+      try {
+        await apiRequest('PATCH', { id, action: 'visibility', visibility: nextVisibility });
+        await loadExperiences();
+        openEdit(id);
+      } catch (error) {
+        const status = document.querySelector('#visibility-status');
+        if (status) status.textContent = error.message || 'Could not change visibility.';
+        if (button) { button.disabled = false; button.textContent = project.visibility === 'public' ? 'Make Private' : 'Make Public'; }
+      }
     }
 
     async function deleteExperience(id) {
@@ -796,6 +819,7 @@
         initializationStage = 'Loading Studio projects from storage';
         const account = result.account;
         const username = account.username || account.discordUsername || 'Discord user';
+        currentAccountName = username;
         document.getElementById('discord-username').textContent = username;
         document.getElementById('welcome-username').textContent = username;
         const avatar = document.getElementById('discord-avatar');
