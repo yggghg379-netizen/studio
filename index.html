@@ -654,7 +654,7 @@
           <div class="edit-cover-wrap"><div class="image-frame edit-cover-frame" id="edit-cover-frame"><div class="image-skeleton"></div><img id="edit-cover-image" alt="Game cover"></div></div>
           <form id="experience-form" class="experience-form">
             <label>Game name<input id="game-title" maxlength="60" required value="${escapeText(project.title)}"></label>
-            <label>Change image<div class="upload-area"><input id="game-image" type="file" accept="image/png,image/jpeg,image/webp"><span id="upload-label">Choose a new cover (optional)</span><img id="image-preview" alt="New cover preview" hidden></div></label>
+            <label>Change image<div class="upload-area"><input id="game-image" type="file" accept="image/png,image/jpeg,image/webp"><span id="upload-label">Choose a new cover (optional)</span><div class="image-skeleton"></div><img id="image-preview" alt="New cover preview" hidden></div></label>
             <label>Description<textarea id="game-description" maxlength="1200" rows="4" required>${escapeText(project.description)}</textarea></label>
             <div class="form-actions"><button type="button" class="secondary-button" id="cancel-edit">Cancel</button><button type="submit" class="blue-button" id="save-button">Save Changes</button></div>
             <p class="form-error" id="form-error" role="alert"></p>
