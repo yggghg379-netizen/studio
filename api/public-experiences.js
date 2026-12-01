@@ -29,6 +29,23 @@ module.exports = async function handler(req, res) {
     }
     if (!Array.isArray(experiences)) experiences = [];
     experiences = experiences.filter(item => item && item.visibility !== "private");
+    for (const item of experiences) {
+      const currentName = typeof item.developer === "string" ? item.developer.trim() : "";
+      if (!currentName || ["Discord user", "PINKORI Creator"].includes(currentName)) {
+        if (item.ownerId) {
+          const accountRaw = await redis(["GET", "pinkori:account:discord:" + item.ownerId]);
+          if (accountRaw) {
+            try {
+              const account = JSON.parse(accountRaw) || {};
+              item.developer = String(account.username || account.displayName || account.name || account.discordUsername || "PINKORI Creator").trim().slice(0, 60);
+            } catch (_) {
+              item.developer = "PINKORI Creator";
+            }
+          }
+        }
+      }
+      item.genre = typeof item.genre === "string" ? item.genre : "";
+    }
     return res.status(200).json({ ok: true, experiences });
   } catch (error) {
     console.error("PINKORI public catalog error:", error);
