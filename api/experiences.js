@@ -26,10 +26,10 @@ module.exports = async function handler(req, res) {
     res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Vary", "Origin");
   }
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
   if (req.method === "OPTIONS") { res.status(204).end(); return; }
-  if (!["GET", "POST", "PATCH"].includes(req.method)) { res.setHeader("Allow", "GET, POST, PATCH, OPTIONS"); return send(res, 405, { error: "Method not allowed." }); }
+  if (!["GET", "POST", "PATCH", "DELETE"].includes(req.method)) { res.setHeader("Allow", "GET, POST, PATCH, DELETE, OPTIONS"); return send(res, 405, { error: "Method not allowed." }); }
   if (!REDIS_URL || !REDIS_TOKEN) return send(res, 503, { error: "Studio storage is not configured." });
 
   try {
@@ -51,6 +51,14 @@ module.exports = async function handler(req, res) {
     if (req.method === "GET") return send(res, 200, { ok: true, experiences: projects });
 
     const body = req.body && typeof req.body === "object" ? req.body : {};
+    if (req.method === "DELETE") {
+      const deleteId = typeof body.id === "string" ? body.id : "";
+      const deleteIndex = projects.findIndex(item => item && item.id === deleteId);
+      if (deleteIndex < 0) return send(res, 404, { error: "Experience not found." });
+      projects.splice(deleteIndex, 1);
+      await redis(["SET", key, JSON.stringify(projects)]);
+      return send(res, 200, { ok: true, deletedId: deleteId });
+    }
     if (req.method === "POST") {
       const title = typeof body.title === "string" ? body.title.trim().slice(0, 60) : "";
       const description = typeof body.description === "string" ? body.description.trim().slice(0, 1200) : "";
