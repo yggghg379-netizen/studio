@@ -309,6 +309,11 @@
   .blue-button:hover{background:#1458e8}.blue-button:disabled{opacity:.55;cursor:wait}
   .danger-button{background:#a83232;color:#fff;border:0;border-radius:7px;padding:10px 16px;font-size:13px;font-weight:700;cursor:pointer;transition:background .15s}.danger-button:hover{background:#c13a3a}.danger-button:disabled{opacity:.55;cursor:wait}
   .delete-row{display:flex;justify-content:flex-end;padding-top:16px;margin-top:16px;border-top:1px solid #333}
+  .image-frame{position:relative;display:block;width:100%;aspect-ratio:16/9;overflow:hidden;background:#303030;border-radius:0}
+  .image-skeleton{position:absolute;inset:0;background:linear-gradient(105deg,#292929 8%,#414141 18%,#292929 33%);background-size:220% 100%;animation:imageShimmer 1.35s linear infinite}
+  @keyframes imageShimmer{to{background-position-x:-220%}}
+  .image-frame img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .2s}
+  .image-frame.loaded img{opacity:1}.image-frame.loaded .image-skeleton{display:none}
   .experience-card{background:#1c1c1c;border:1px solid #303030;border-radius:10px;overflow:hidden;min-width:0}
   .experience-cover{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#252525}
   .experience-card-body{padding:13px}.experience-card-body h3{font-size:15px;margin-bottom:7px;color:#f2f2f2;overflow-wrap:anywhere}
@@ -325,15 +330,15 @@
   .experience-form>label{display:grid;gap:8px;color:#ddd;font-size:13px;font-weight:600}
   .experience-form input:not([type=file]),.experience-form textarea{width:100%;background:#111;border:1px solid #383838;border-radius:7px;padding:12px;color:#eee;font:inherit;outline:none;resize:vertical}
   .experience-form input:focus,.experience-form textarea:focus{border-color:#3478ff}
-  .upload-area{position:relative;min-height:85px;border:1px dashed #505050;border-radius:8px;background:#151515;display:flex;align-items:center;justify-content:center;padding:12px;color:#999;font-size:12px;overflow:hidden;cursor:pointer}
+  .upload-area{position:relative;min-height:120px;border:1px dashed #505050;border-radius:8px;background:#303030;display:flex;align-items:center;justify-content:center;padding:12px;color:#999;font-size:12px;overflow:hidden;cursor:pointer}
   .upload-area input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
-  .upload-area img{max-width:100%;max-height:170px;object-fit:contain}
+  .upload-area img{max-width:100%;max-height:170px;object-fit:contain;position:relative;z-index:1}
   .form-hint,.survey-intro{font-size:12px;line-height:1.5;color:#888}
   .form-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:3px}
   .secondary-button{background:#303030;color:#ddd;border:1px solid #454545;border-radius:7px;padding:10px 16px;cursor:pointer}
   .form-error{color:#ff7777;font-size:12px;min-height:15px}
   .edit-layout{display:grid;grid-template-columns:180px 1fr;gap:20px}
-  .edit-cover{width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:8px;background:#111}
+  .edit-cover-frame{width:100%;aspect-ratio:16/10;border-radius:8px;background:#111}
   .maturity-panel,.engine-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 0;margin-top:18px;border-top:1px solid #333}
   .maturity-panel h3,.engine-row h3{font-size:14px;color:#eee;margin-bottom:5px}
   .maturity-panel p,.engine-row p{font-size:12px;color:#929292;line-height:1.5}
@@ -431,6 +436,7 @@
     const loader = document.getElementById('loader-screen');
     const app = document.getElementById('studio-app');
     const API_URL = '/api/experiences';
+    const DEFAULT_GAME_IMAGE = 'https://pinkori-cdn.vercel.app/logogame.png';
     let accessToken = '';
     let experiences = [];
     let editingId = null;
@@ -462,6 +468,25 @@
       return String(value || '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
     }
 
+    function attachCoverImage(frame, imageUrl, alt) {
+      const image = frame.querySelector('img');
+      image.alt = alt || 'Game cover';
+      image.onload = () => frame.classList.add('loaded');
+      image.onerror = () => frame.classList.remove('loaded');
+      image.src = imageUrl || DEFAULT_GAME_IMAGE;
+    }
+
+    function createCoverFrame(imageUrl, alt, extraClass) {
+      const frame = document.createElement('div');
+      frame.className = 'image-frame' + (extraClass ? ' ' + extraClass : '');
+      const skeleton = document.createElement('div');
+      skeleton.className = 'image-skeleton';
+      const image = document.createElement('img');
+      frame.append(skeleton, image);
+      attachCoverImage(frame, imageUrl, alt);
+      return frame;
+    }
+
     function renderGrids() {
       const homeGrid = document.getElementById('home-grid');
       const expGrid = document.getElementById('experiences-grid');
@@ -476,10 +501,7 @@
         [homeGrid, expGrid].forEach(grid => {
           const card = document.createElement('article');
           card.className = 'experience-card';
-          const image = document.createElement('img');
-          image.className = 'experience-cover';
-          image.src = project.image;
-          image.alt = project.title;
+          const image = createCoverFrame(project.image, project.title);
           const details = document.createElement('div');
           details.className = 'experience-card-body';
           const title = document.createElement('h3');
@@ -535,7 +557,7 @@
       const body = showModal('Create New Experience', `
         <form id="experience-form" class="experience-form">
           <label>Game name<input id="game-title" maxlength="60" required placeholder="Enter your game name"></label>
-          <label>Game image<div class="upload-area" id="upload-area"><input id="game-image" type="file" accept="image/png,image/jpeg,image/webp"><span id="upload-label">Click to upload a cover image</span><img id="image-preview" alt="Cover preview" hidden></div></label>
+          <label>Game image<div class="upload-area" id="upload-area"><input id="game-image" type="file" accept="image/png,image/jpeg,image/webp"><span id="upload-label">Optional: upload a cover image. Default cover will be used.</span><img id="image-preview" alt="Cover preview" hidden></div></label>
           <label>Description<textarea id="game-description" maxlength="1200" required rows="5" placeholder="Describe your game..."></textarea></label>
           <p class="form-hint">Your experience will be published to Home and Experiences.</p>
           <div class="form-actions"><button type="button" class="secondary-button" id="cancel-create">Cancel</button><button type="submit" class="blue-button" id="publish-button">Publish</button></div>
@@ -548,6 +570,8 @@
 
     function bindImageUpload(scope) {
       const input = scope.querySelector('#game-image');
+      const initialPreview = scope.querySelector('#image-preview');
+      if (initialPreview && !initialPreview.hidden) initialPreview.src = DEFAULT_GAME_IMAGE;
       input.addEventListener('change', async () => {
         const file = input.files && input.files[0];
         if (!file) return;
@@ -600,7 +624,7 @@
       button.disabled = true;
       button.textContent = 'Publishing...';
       try {
-        await apiRequest('POST', { title, description, image: pendingImage });
+        await apiRequest('POST', { title, description, image: pendingImage || '' });
         await loadExperiences();
         closeModal();
         switchTab('home');
@@ -618,7 +642,7 @@
       pendingImage = '';
       const body = showModal('Edit Experience', `
         <div class="edit-layout">
-          <div class="edit-cover-wrap"><img class="edit-cover" src="${project.image}" alt="Game cover"></div>
+          <div class="edit-cover-wrap"><div class="image-frame edit-cover-frame" id="edit-cover-frame"><div class="image-skeleton"></div><img id="edit-cover-image" alt="Game cover"></div></div>
           <form id="experience-form" class="experience-form">
             <label>Game name<input id="game-title" maxlength="60" required value="${escapeText(project.title)}"></label>
             <label>Change image<div class="upload-area"><input id="game-image" type="file" accept="image/png,image/jpeg,image/webp"><span id="upload-label">Choose a new cover (optional)</span><img id="image-preview" alt="New cover preview" hidden></div></label>
@@ -633,6 +657,7 @@
         </section>
         <div class="engine-row"><div><h3>Game Engine</h3><p>Open the development workspace for this experience.</p></div><button type="button" class="blue-button" id="open-engine">Open Engine</button></div>
         <div class="delete-row"><button type="button" class="danger-button" id="delete-experience">Delete Experience</button></div>`);
+      attachCoverImage(body.querySelector('#edit-cover-frame'), project.image, project.title);
       bindImageUpload(body);
       body.querySelector('#cancel-edit').addEventListener('click', closeModal);
       body.querySelector('#experience-form').addEventListener('submit', saveExperience);
