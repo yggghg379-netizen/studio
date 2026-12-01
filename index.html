@@ -687,7 +687,7 @@
       const button = document.querySelector('#visibility-button');
       if (button) { button.disabled = true; button.textContent = nextVisibility === 'public' ? 'Publishing...' : 'Making Private...'; }
       try {
-        await apiRequest('PATCH', { id, action: 'visibility', visibility: nextVisibility });
+        await apiRequest('PATCH', { id, action: 'visibility', visibility: nextVisibility, developer: currentAccountName });
         await loadExperiences();
         openEdit(id);
       } catch (error) {
