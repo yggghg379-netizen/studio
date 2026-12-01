@@ -160,7 +160,7 @@ module.exports = async function handler(req, res) {
         const publicIndex = allPublic.findIndex(item => item && item.id === project.id);
         const publicProject = {
           id: project.id, title: project.title, description: project.description,
-          image: project.image || "", developer: project.developer || "PINKORI Creator", genre: project.genre || "",
+          image: project.image || "", developer: project.developer || creatorName, genre: project.genre || "", ownerId: session.discordId,
           maturity: project.surveyCompleted ? project.maturity : "Not rated", visibility: "public",
           createdAt: project.createdAt, updatedAt: new Date().toISOString(),
           featured: true, chart: true
@@ -188,7 +188,7 @@ module.exports = async function handler(req, res) {
       const publicIndex = allPublic.findIndex(item => item && item.id === project.id);
       const publicProject = {
         id: project.id, title: project.title, description: project.description,
-        image: project.image || "", developer: project.developer || "PINKORI Creator", genre: project.genre || "",
+        image: project.image || "", developer: project.developer || creatorName, genre: project.genre || "", ownerId: session.discordId,
         maturity: project.surveyCompleted ? project.maturity : "Not rated", visibility: "public",
         createdAt: project.createdAt, updatedAt: project.updatedAt,
         featured: true, chart: true
