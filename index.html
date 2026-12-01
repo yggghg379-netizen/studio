@@ -303,6 +303,46 @@
     font-size: 14px;
   }
 </style>
+
+<style>
+  .blue-button{background:#246bff;color:#fff;border:0;border-radius:7px;padding:10px 18px;font-size:13px;font-weight:700;cursor:pointer;transition:background .15s,transform .15s}
+  .blue-button:hover{background:#1458e8}.blue-button:disabled{opacity:.55;cursor:wait}
+  .experience-card{background:#1c1c1c;border:1px solid #303030;border-radius:10px;overflow:hidden;min-width:0}
+  .experience-cover{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#252525}
+  .experience-card-body{padding:13px}.experience-card-body h3{font-size:15px;margin-bottom:7px;color:#f2f2f2;overflow-wrap:anywhere}
+  .experience-card-body p{font-size:12px;line-height:1.5;color:#999;min-height:36px;max-height:54px;overflow:hidden;white-space:pre-wrap}
+  .card-edit{margin-top:12px;min-width:82px}
+  .studio-modal-overlay{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.76);display:flex;align-items:center;justify-content:center;padding:20px;overflow-y:auto}
+  .studio-modal{width:min(590px,100%);max-height:calc(100vh - 40px);overflow-y:auto;background:#1b1b1b;border:1px solid #353535;border-radius:12px;box-shadow:0 20px 70px rgba(0,0,0,.5)}
+  .studio-modal-wide{width:min(720px,100%)}
+  .studio-modal-header{display:flex;align-items:center;justify-content:space-between;padding:18px 22px;border-bottom:1px solid #303030}
+  .studio-modal-header h2{font-size:19px;color:#f5f5f5}
+  .modal-close{background:transparent;border:0;color:#aaa;font-size:27px;line-height:1;cursor:pointer}
+  .studio-modal-body{padding:22px}
+  .experience-form{display:grid;gap:16px}
+  .experience-form>label{display:grid;gap:8px;color:#ddd;font-size:13px;font-weight:600}
+  .experience-form input:not([type=file]),.experience-form textarea{width:100%;background:#111;border:1px solid #383838;border-radius:7px;padding:12px;color:#eee;font:inherit;outline:none;resize:vertical}
+  .experience-form input:focus,.experience-form textarea:focus{border-color:#3478ff}
+  .upload-area{position:relative;min-height:85px;border:1px dashed #505050;border-radius:8px;background:#151515;display:flex;align-items:center;justify-content:center;padding:12px;color:#999;font-size:12px;overflow:hidden;cursor:pointer}
+  .upload-area input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+  .upload-area img{max-width:100%;max-height:170px;object-fit:contain}
+  .form-hint,.survey-intro{font-size:12px;line-height:1.5;color:#888}
+  .form-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:3px}
+  .secondary-button{background:#303030;color:#ddd;border:1px solid #454545;border-radius:7px;padding:10px 16px;cursor:pointer}
+  .form-error{color:#ff7777;font-size:12px;min-height:15px}
+  .edit-layout{display:grid;grid-template-columns:180px 1fr;gap:20px}
+  .edit-cover{width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:8px;background:#111}
+  .maturity-panel,.engine-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 0;margin-top:18px;border-top:1px solid #333}
+  .maturity-panel h3,.engine-row h3{font-size:14px;color:#eee;margin-bottom:5px}
+  .maturity-panel p,.engine-row p{font-size:12px;color:#929292;line-height:1.5}
+  .survey-question{border:0;border-bottom:1px solid #333;padding:15px 0}
+  .survey-question legend{font-size:14px;font-weight:650;color:#eee;margin-bottom:10px}
+  .survey-option{display:flex;align-items:center;gap:9px;padding:7px 0;color:#aaa;font-size:12px;cursor:pointer}
+  .survey-option input{accent-color:#246bff}
+  .engine-notice{display:grid;gap:14px;color:#aaa;font-size:13px;line-height:1.5}
+  .engine-notice h3{color:#eee;font-size:16px}
+  @media(max-width:600px){.studio-modal-overlay{padding:10px}.studio-modal{max-height:calc(100vh - 20px)}.studio-modal-body{padding:16px}.edit-layout{grid-template-columns:1fr}.edit-cover-wrap{max-width:230px}.maturity-panel,.engine-row{align-items:flex-start;flex-direction:column}.main-content{padding:20px 16px}}
+</style>
 </head>
 <body>
 
@@ -387,75 +427,323 @@
     const progressBar = document.getElementById('progress-bar');
     const loader = document.getElementById('loader-screen');
     const app = document.getElementById('studio-app');
+    const API_URL = '/api/experiences';
+    let accessToken = '';
+    let experiences = [];
+    let editingId = null;
+    let pendingImage = '';
 
-    function renderGrids() {
-      const homeGrid = document.getElementById('home-grid');
-      const expGrid = document.getElementById('experiences-grid');
-      homeGrid.innerHTML = '<div class="empty-state">You have no experiences yet.</div>';
-      expGrid.innerHTML = '<div class="empty-state">Your experiences will appear here.</div>';
+    function apiRequest(method, body) {
+      return fetch(API_URL, {
+        method,
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + accessToken },
+        body: body ? JSON.stringify(body) : undefined
+      }).then(async response => {
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'Request failed.');
+        return result;
+      });
     }
 
     function switchTab(tabName, el) {
       document.querySelectorAll('.nav-item').forEach(item => item.classList.remove('active'));
-      if (el) {
-        el.classList.add('active');
-      } else {
-        const targetNav = document.querySelector(`.nav-item[data-tab="${tabName}"]`);
-        if (targetNav) targetNav.classList.add('active');
-      }
-
+      const target = el || document.querySelector('.nav-item[data-tab="' + tabName + '"]');
+      if (target) target.classList.add('active');
       document.querySelectorAll('.view-section').forEach(sec => sec.classList.remove('active'));
-      document.getElementById('tab-' + tabName).classList.add('active');
+      const section = document.getElementById('tab-' + tabName);
+      if (section) section.classList.add('active');
+    }
+
+    function escapeText(value) {
+      return String(value || '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+    }
+
+    function renderGrids() {
+      const homeGrid = document.getElementById('home-grid');
+      const expGrid = document.getElementById('experiences-grid');
+      homeGrid.replaceChildren();
+      expGrid.replaceChildren();
+      if (!experiences.length) {
+        homeGrid.innerHTML = '<div class="empty-state">You have no experiences yet.</div>';
+        expGrid.innerHTML = '<div class="empty-state">Your experiences will appear here.</div>';
+        return;
+      }
+      experiences.forEach(project => {
+        [homeGrid, expGrid].forEach(grid => {
+          const card = document.createElement('article');
+          card.className = 'experience-card';
+          const image = document.createElement('img');
+          image.className = 'experience-cover';
+          image.src = project.image;
+          image.alt = project.title;
+          const details = document.createElement('div');
+          details.className = 'experience-card-body';
+          const title = document.createElement('h3');
+          title.textContent = project.title;
+          const description = document.createElement('p');
+          description.textContent = project.description;
+          const edit = document.createElement('button');
+          edit.className = 'blue-button card-edit';
+          edit.textContent = 'Edit';
+          edit.addEventListener('click', () => openEdit(project.id));
+          details.append(title, description, edit);
+          card.append(image, details);
+          grid.append(card);
+        });
+      });
+    }
+
+    function showModal(title, content, wide = false) {
+      closeModal();
+      const overlay = document.createElement('div');
+      overlay.className = 'studio-modal-overlay';
+      overlay.id = 'studio-modal-overlay';
+      overlay.addEventListener('click', event => { if (event.target === overlay) closeModal(); });
+      const modal = document.createElement('div');
+      modal.className = 'studio-modal' + (wide ? ' studio-modal-wide' : '');
+      const header = document.createElement('div');
+      header.className = 'studio-modal-header';
+      const heading = document.createElement('h2');
+      heading.textContent = title;
+      const close = document.createElement('button');
+      close.className = 'modal-close';
+      close.textContent = '×';
+      close.setAttribute('aria-label', 'Close');
+      close.addEventListener('click', closeModal);
+      header.append(heading, close);
+      const body = document.createElement('div');
+      body.className = 'studio-modal-body';
+      body.innerHTML = content;
+      modal.append(header, body);
+      overlay.append(modal);
+      document.body.append(overlay);
+      return body;
+    }
+
+    function closeModal() {
+      const modal = document.getElementById('studio-modal-overlay');
+      if (modal) modal.remove();
     }
 
     function addNewExperience() {
-      switchTab('experiences');
+      editingId = null;
+      pendingImage = '';
+      const body = showModal('Create New Experience', `
+        <form id="experience-form" class="experience-form">
+          <label>Game name<input id="game-title" maxlength="60" required placeholder="Enter your game name"></label>
+          <label>Game image<div class="upload-area" id="upload-area"><input id="game-image" type="file" accept="image/png,image/jpeg,image/webp"><span id="upload-label">Click to upload a cover image</span><img id="image-preview" alt="Cover preview" hidden></div></label>
+          <label>Description<textarea id="game-description" maxlength="1200" required rows="5" placeholder="Describe your game..."></textarea></label>
+          <p class="form-hint">Your experience will be published to Home and Experiences.</p>
+          <div class="form-actions"><button type="button" class="secondary-button" id="cancel-create">Cancel</button><button type="submit" class="blue-button" id="publish-button">Publish</button></div>
+          <p class="form-error" id="form-error" role="alert"></p>
+        </form>`);
+      bindImageUpload(body);
+      body.querySelector('#cancel-create').addEventListener('click', closeModal);
+      body.querySelector('#experience-form').addEventListener('submit', publishExperience);
+    }
+
+    function bindImageUpload(scope) {
+      const input = scope.querySelector('#game-image');
+      input.addEventListener('change', async () => {
+        const file = input.files && input.files[0];
+        if (!file) return;
+        if (!file.type.startsWith('image/')) { showFormError('Choose an image file.'); return; }
+        try {
+          pendingImage = await compressImage(file);
+          const preview = scope.querySelector('#image-preview');
+          preview.src = pendingImage;
+          preview.hidden = false;
+          scope.querySelector('#upload-label').textContent = file.name;
+        } catch (error) { showFormError('Could not read this image. Try another file.'); }
+      });
+    }
+
+    function compressImage(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = reject;
+        reader.onload = () => {
+          const image = new Image();
+          image.onerror = reject;
+          image.onload = () => {
+            const scale = Math.min(1, 1200 / Math.max(image.width, image.height));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(image.width * scale));
+            canvas.height = Math.max(1, Math.round(image.height * scale));
+            canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+            let result = canvas.toDataURL('image/webp', 0.78);
+            if (result.length > 1400000) result = canvas.toDataURL('image/jpeg', 0.65);
+            if (result.length > 1400000) reject(new Error('Image too large'));
+            else resolve(result);
+          };
+          image.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function showFormError(message) {
+      const target = document.querySelector('#form-error');
+      if (target) target.textContent = message;
+    }
+
+    async function publishExperience(event) {
+      event.preventDefault();
+      const button = document.querySelector('#publish-button');
+      const title = document.querySelector('#game-title').value.trim();
+      const description = document.querySelector('#game-description').value.trim();
+      if (!pendingImage) { showFormError('Upload a cover image before publishing.'); return; }
+      button.disabled = true;
+      button.textContent = 'Publishing...';
+      try {
+        await apiRequest('POST', { title, description, image: pendingImage });
+        await loadExperiences();
+        closeModal();
+        switchTab('home');
+      } catch (error) {
+        showFormError(error.message);
+        button.disabled = false;
+        button.textContent = 'Publish';
+      }
+    }
+
+    function openEdit(id) {
+      const project = experiences.find(item => item.id === id);
+      if (!project) return;
+      editingId = id;
+      pendingImage = '';
+      const body = showModal('Edit Experience', `
+        <div class="edit-layout">
+          <div class="edit-cover-wrap"><img class="edit-cover" src="${project.image}" alt="Game cover"></div>
+          <form id="experience-form" class="experience-form">
+            <label>Game name<input id="game-title" maxlength="60" required value="${escapeText(project.title)}"></label>
+            <label>Change image<div class="upload-area"><input id="game-image" type="file" accept="image/png,image/jpeg,image/webp"><span id="upload-label">Choose a new cover (optional)</span><img id="image-preview" alt="New cover preview" hidden></div></label>
+            <label>Description<textarea id="game-description" maxlength="1200" rows="4" required>${escapeText(project.description)}</textarea></label>
+            <div class="form-actions"><button type="button" class="secondary-button" id="cancel-edit">Cancel</button><button type="submit" class="blue-button" id="save-button">Save Changes</button></div>
+            <p class="form-error" id="form-error" role="alert"></p>
+          </form>
+        </div>
+        <section class="maturity-panel">
+          <div><h3>Maturity</h3><p id="maturity-status">${project.surveyCompleted ? 'Rating: ' + escapeText(project.maturity) : 'This experience has not completed the maturity survey.'}</p></div>
+          <button type="button" class="blue-button" id="survey-button">${project.surveyCompleted ? 'Retake Survey' : 'Take Survey'}</button>
+        </section>
+        <div class="engine-row"><div><h3>Game Engine</h3><p>Open the development workspace for this experience.</p></div><button type="button" class="blue-button" id="open-engine">Open Engine</button></div>`);
+      bindImageUpload(body);
+      body.querySelector('#cancel-edit').addEventListener('click', closeModal);
+      body.querySelector('#experience-form').addEventListener('submit', saveExperience);
+      body.querySelector('#survey-button').addEventListener('click', () => openMaturitySurvey(id));
+      body.querySelector('#open-engine').addEventListener('click', openEngineNotice);
+    }
+
+    async function saveExperience(event) {
+      event.preventDefault();
+      const button = document.querySelector('#save-button');
+      button.disabled = true;
+      button.textContent = 'Saving...';
+      try {
+        const payload = {
+          id: editingId,
+          title: document.querySelector('#game-title').value.trim(),
+          description: document.querySelector('#game-description').value.trim()
+        };
+        if (pendingImage) payload.image = pendingImage;
+        await apiRequest('PATCH', payload);
+        await loadExperiences();
+        openEdit(editingId);
+      } catch (error) {
+        showFormError(error.message);
+        button.disabled = false;
+        button.textContent = 'Save Changes';
+      }
+    }
+
+    function openMaturitySurvey(id) {
+      const questions = [
+        { q: 'Does the game contain violence or combat?', a: ['No violence', 'Cartoon or mild combat', 'Realistic or intense violence'] },
+        { q: 'Does the game contain frightening or disturbing scenes?', a: ['No', 'Mild suspense', 'Strong horror or disturbing scenes'] },
+        { q: 'Does the game contain strong language?', a: ['No', 'Occasional mild language', 'Frequent strong language'] },
+        { q: 'Does the game include gambling, drugs, or alcohol?', a: ['None', 'Mentioned or shown mildly', 'Use, promotion, or detailed depiction'] },
+        { q: 'Does the game include user-generated social interactions?', a: ['No communication features', 'Limited or moderated communication', 'Open chat or unmoderated interactions'] }
+      ];
+      const markup = '<form id="maturity-form"><p class="survey-intro">Answer all five questions honestly. Your answers determine the maturity level shown for this experience.</p>' +
+        questions.map((item, index) => '<fieldset class="survey-question"><legend>' + (index + 1) + '. ' + item.q + '</legend>' +
+          item.a.map((answer, value) => '<label class="survey-option"><input type="radio" name="q' + index + '" value="' + value + '" required><span>' + answer + '</span></label>').join('') +
+        '</fieldset>').join('') +
+        '<p class="form-error" id="survey-error" role="alert"></p><div class="form-actions"><button type="button" class="secondary-button" id="survey-cancel">Cancel</button><button type="submit" class="blue-button" id="survey-submit">Submit Survey</button></div></form>';
+      const body = showModal('Maturity Survey', markup, true);
+      body.querySelector('#survey-cancel').addEventListener('click', () => openEdit(id));
+      body.querySelector('#maturity-form').addEventListener('submit', async event => {
+        event.preventDefault();
+        const answers = questions.map((_, index) => {
+          const selected = body.querySelector('input[name="q' + index + '"]:checked');
+          return selected ? Number(selected.value) : null;
+        });
+        if (answers.some(value => value === null)) {
+          body.querySelector('#survey-error').textContent = 'Answer every question before submitting.';
+          return;
+        }
+        const button = body.querySelector('#survey-submit');
+        button.disabled = true;
+        button.textContent = 'Checking...';
+        try {
+          await apiRequest('PATCH', { id, action: 'survey', answers });
+          await loadExperiences();
+          openEdit(id);
+        } catch (error) {
+          body.querySelector('#survey-error').textContent = error.message;
+          button.disabled = false;
+          button.textContent = 'Submit Survey';
+        }
+      });
+    }
+
+    function openEngineNotice() {
+      const body = showModal('Game Engine', '<div class="engine-notice"><h3>Engine workspace</h3><p>The project is published and saved. The in-browser game editor is not connected yet.</p><p>You can edit the game details and maturity settings in Studio.</p><button class="blue-button" id="engine-close">Close</button></div>');
+      body.querySelector('#engine-close').addEventListener('click', closeModal);
+    }
+
+    async function loadExperiences() {
+      const result = await apiRequest('GET');
+      experiences = Array.isArray(result.experiences) ? result.experiences : [];
+      renderGrids();
     }
 
     async function initializeStudioAccount() {
       const params = new URLSearchParams(window.location.search);
       const code = params.get('discord_code');
-
       if (!code) {
         window.location.replace('https://pinkori-id.vercel.app/api/discord/authorize?client=studio');
         return false;
       }
-
       window.history.replaceState({}, document.title, window.location.pathname);
-
       try {
         const response = await fetch('https://pinkori-id.vercel.app/api/discord/redeem', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ code })
         });
-
         const result = await response.json();
-        if (!response.ok || !result.authenticated || !result.account) {
+        if (!response.ok || !result.authenticated || !result.account || !result.accessToken) {
           throw new Error(result.error || 'Discord sign-in could not be completed.');
         }
-
+        accessToken = result.accessToken;
         const account = result.account;
         const username = account.username || account.discordUsername || 'Discord user';
         document.getElementById('discord-username').textContent = username;
         document.getElementById('welcome-username').textContent = username;
-
         const avatar = document.getElementById('discord-avatar');
         avatar.src = account.avatar
           ? 'https://cdn.discordapp.com/avatars/' + encodeURIComponent(account.discordId) + '/' + encodeURIComponent(account.avatar) + '.png?size=64'
           : 'https://cdn.discordapp.com/embed/avatars/0.png';
-        avatar.onerror = () => {
-          avatar.onerror = null;
-          avatar.src = 'https://cdn.discordapp.com/embed/avatars/0.png';
-        };
-
+        avatar.onerror = () => { avatar.onerror = null; avatar.src = 'https://cdn.discordapp.com/embed/avatars/0.png'; };
+        await loadExperiences();
         return true;
       } catch (error) {
-        console.error('PINKORI ID sign-in failed:', error);
+        console.error('PINKORI Studio initialization failed:', error);
         document.getElementById('discord-username').textContent = 'Sign-in failed';
         document.getElementById('welcome-username').textContent = '';
         const status = document.querySelector('.logo-text');
-        if (status) status.textContent = 'PINKORI ID ERROR';
+        if (status) status.textContent = 'PINKORI STUDIO ERROR';
         return false;
       }
     }
@@ -463,25 +751,18 @@
     async function startStudio() {
       const authenticated = await initializeStudioAccount();
       if (!authenticated) return;
-
-      renderGrids();
       const steps = [25, 55, 85, 100];
       let currentStep = 0;
-
       const interval = setInterval(() => {
         if (currentStep < steps.length) {
           progressBar.style.width = steps[currentStep] + '%';
           currentStep++;
         } else {
           clearInterval(interval);
-          setTimeout(() => {
-            loader.classList.add('hidden');
-            app.classList.add('visible');
-          }, 400);
+          setTimeout(() => { loader.classList.add('hidden'); app.classList.add('visible'); }, 350);
         }
-      }, 250);
+      }, 180);
     }
-
     startStudio();
   </script>
 </body>
