@@ -87,8 +87,9 @@ module.exports = async function handler(req, res) {
       if (title.length < 2) return send(res, 400, { error: "Game name must contain at least 2 characters." });
       if (!description) return send(res, 400, { error: "Add a game description." });
       if (image && (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(image) || image.length > 1500000)) return send(res, 400, { error: "Upload an image smaller than 1 MB." });
-      const developer = typeof body.developer === "string" ? body.developer.trim().slice(0, 60) : "PINKORI Creator";
-      const project = { id: crypto.randomUUID(), title, description, image, developer, ownerId: session.discordId, visibility: "private", published: true, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), maturity: null, surveyCompleted: false };
+      const developer = typeof body.developer === "string" && body.developer.trim() ? body.developer.trim().slice(0, 60) : "PINKORI Creator";
+      const genre = typeof body.genre === "string" ? body.genre.trim().slice(0, 40) : "";
+      const project = { id: crypto.randomUUID(), title, description, image, developer, genre, ownerId: session.discordId, visibility: "private", published: true, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), maturity: null, surveyCompleted: false };
       projects.unshift(project);
       await redis(["SET", key, JSON.stringify(projects)]);
       return send(res, 201, { ok: true, experience: project });
@@ -113,7 +114,7 @@ module.exports = async function handler(req, res) {
       if (visibility === "public") {
         allPublic.unshift({
           id: project.id, title: project.title, description: project.description,
-          image: project.image || "", developer: project.developer || "PINKORI Creator",
+          image: project.image || "", developer: project.developer || "PINKORI Creator", genre: project.genre || "",
           maturity: project.surveyCompleted ? project.maturity : "Not rated", visibility: "public",
           createdAt: project.createdAt, updatedAt: project.updatedAt,
           featured: true, chart: true
@@ -134,7 +135,7 @@ module.exports = async function handler(req, res) {
         const publicIndex = allPublic.findIndex(item => item && item.id === project.id);
         const publicProject = {
           id: project.id, title: project.title, description: project.description,
-          image: project.image || "", developer: project.developer || "PINKORI Creator",
+          image: project.image || "", developer: project.developer || "PINKORI Creator", genre: project.genre || "",
           maturity: project.surveyCompleted ? project.maturity : "Not rated", visibility: "public",
           createdAt: project.createdAt, updatedAt: new Date().toISOString(),
           featured: true, chart: true
@@ -146,6 +147,7 @@ module.exports = async function handler(req, res) {
     } else {
       if (typeof body.title === "string") project.title = body.title.trim().slice(0, 60);
       if (typeof body.description === "string") project.description = body.description.trim().slice(0, 1200);
+      if (typeof body.genre === "string") project.genre = body.genre.trim().slice(0, 40);
       if (typeof body.image === "string" && body.image) {
         if (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(body.image) || body.image.length > 1500000) return send(res, 400, { error: "Upload an image smaller than 1 MB." });
         project.image = body.image;
@@ -161,7 +163,7 @@ module.exports = async function handler(req, res) {
       const publicIndex = allPublic.findIndex(item => item && item.id === project.id);
       const publicProject = {
         id: project.id, title: project.title, description: project.description,
-        image: project.image || "", developer: project.developer || "PINKORI Creator",
+        image: project.image || "", developer: project.developer || "PINKORI Creator", genre: project.genre || "",
         maturity: project.surveyCompleted ? project.maturity : "Not rated", visibility: "public",
         createdAt: project.createdAt, updatedAt: project.updatedAt,
         featured: true, chart: true
