@@ -552,6 +552,11 @@
       if (modal) modal.remove();
     }
 
+    function genreOptions(selected) {
+      const genres = ['Adventure', 'Obby', 'Simulator', 'Roleplay', 'Tycoon', 'Horror', 'Racing', 'Fighting', 'Puzzle', 'Educational', 'Social', 'Other'];
+      return '<option value="">Select a genre</option>' + genres.map(genre => '<option value="' + escapeText(genre) + '"' + (selected === genre ? ' selected' : '') + '>' + escapeText(genre) + '</option>').join('');
+    }
+
     function addNewExperience() {
       editingId = null;
       pendingImage = '';
@@ -560,6 +565,7 @@
           <label>Game name<input id="game-title" maxlength="60" required placeholder="Enter your game name"></label>
           <label>Game image<div class="upload-area" id="upload-area"><input id="game-image" type="file" accept="image/png,image/jpeg,image/webp"><span id="upload-label">Optional: upload a cover image. Default cover will be used.</span><div class="image-skeleton"></div><img id="image-preview" alt="Cover preview" hidden></div></label>
           <label>Description<textarea id="game-description" maxlength="1200" required rows="5" placeholder="Describe your game..."></textarea></label>
+          <label>Genre<select id="game-genre" required><option value="">Select a genre</option><option>Adventure</option><option>Obby</option><option>Simulator</option><option>Roleplay</option><option>Tycoon</option><option>Horror</option><option>Racing</option><option>Fighting</option><option>Puzzle</option><option>Educational</option><option>Social</option><option>Other</option></select></label>
           <p class="form-hint">Your experience will be published to Home and Experiences.</p>
           <div class="form-actions"><button type="button" class="secondary-button" id="cancel-create">Cancel</button><button type="submit" class="blue-button" id="publish-button">Publish</button></div>
           <p class="form-error" id="form-error" role="alert"></p>
@@ -630,10 +636,12 @@
       const button = document.querySelector('#publish-button');
       const title = document.querySelector('#game-title').value.trim();
       const description = document.querySelector('#game-description').value.trim();
+      const genre = document.querySelector('#game-genre').value;
+      if (!genre) { showFormError('Choose a game genre.'); return; }
       button.disabled = true;
       button.textContent = 'Publishing...';
       try {
-        await apiRequest('POST', { title, description, image: pendingImage || '', developer: currentAccountName });
+        await apiRequest('POST', { title, description, genre, image: pendingImage || '', developer: currentAccountName });
         await loadExperiences();
         closeModal();
         switchTab('home');
@@ -656,6 +664,7 @@
             <label>Game name<input id="game-title" maxlength="60" required value="${escapeText(project.title)}"></label>
             <label>Change image<div class="upload-area"><input id="game-image" type="file" accept="image/png,image/jpeg,image/webp"><span id="upload-label">Choose a new cover (optional)</span><div class="image-skeleton"></div><img id="image-preview" alt="New cover preview" hidden></div></label>
             <label>Description<textarea id="game-description" maxlength="1200" rows="4" required>${escapeText(project.description)}</textarea></label>
+            <label>Genre<select id="game-genre" required>${genreOptions(project.genre)}</select></label>
             <div class="form-actions"><button type="button" class="secondary-button" id="cancel-edit">Cancel</button><button type="submit" class="blue-button" id="save-button">Save Changes</button></div>
             <p class="form-error" id="form-error" role="alert"></p>
           </form>
@@ -732,8 +741,10 @@
         const payload = {
           id: editingId,
           title: document.querySelector('#game-title').value.trim(),
-          description: document.querySelector('#game-description').value.trim()
+          description: document.querySelector('#game-description').value.trim(),
+          genre: document.querySelector('#game-genre').value
         };
+        if (!payload.genre) { showFormError('Choose a game genre.'); button.disabled = false; button.textContent = 'Save Changes'; return; }
         if (pendingImage) payload.image = pendingImage;
         await apiRequest('PATCH', payload);
         await loadExperiences();
@@ -819,7 +830,7 @@
         initializationStage = 'Loading Studio projects from storage';
         const account = result.account;
         const username = account.username || account.discordUsername || 'Discord user';
-        currentAccountName = username;
+        currentAccountName = username || account.discordUsername || ('Creator ' + String(account.discordId || '').slice(-6));
         document.getElementById('discord-username').textContent = username;
         document.getElementById('welcome-username').textContent = username;
         const avatar = document.getElementById('discord-avatar');
