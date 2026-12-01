@@ -331,8 +331,8 @@
   .experience-form input:not([type=file]),.experience-form textarea{width:100%;background:#111;border:1px solid #383838;border-radius:7px;padding:12px;color:#eee;font:inherit;outline:none;resize:vertical}
   .experience-form input:focus,.experience-form textarea:focus{border-color:#3478ff}
   .upload-area{position:relative;min-height:120px;border:1px dashed #505050;border-radius:8px;background:#303030;display:flex;align-items:center;justify-content:center;padding:12px;color:#999;font-size:12px;overflow:hidden;cursor:pointer}
-  .upload-area input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
-  .upload-area img{max-width:100%;max-height:170px;object-fit:contain;position:relative;z-index:1}
+  .upload-area input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;z-index:2}
+  .upload-area img{max-width:100%;max-height:170px;object-fit:contain;position:relative;z-index:1}.upload-area .image-skeleton{z-index:0}.upload-area.loaded .image-skeleton{display:none}
   .form-hint,.survey-intro{font-size:12px;line-height:1.5;color:#888}
   .form-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:3px}
   .secondary-button{background:#303030;color:#ddd;border:1px solid #454545;border-radius:7px;padding:10px 16px;cursor:pointer}
@@ -557,7 +557,7 @@
       const body = showModal('Create New Experience', `
         <form id="experience-form" class="experience-form">
           <label>Game name<input id="game-title" maxlength="60" required placeholder="Enter your game name"></label>
-          <label>Game image<div class="upload-area" id="upload-area"><input id="game-image" type="file" accept="image/png,image/jpeg,image/webp"><span id="upload-label">Optional: upload a cover image. Default cover will be used.</span><img id="image-preview" alt="Cover preview" hidden></div></label>
+          <label>Game image<div class="upload-area" id="upload-area"><input id="game-image" type="file" accept="image/png,image/jpeg,image/webp"><span id="upload-label">Optional: upload a cover image. Default cover will be used.</span><div class="image-skeleton"></div><img id="image-preview" alt="Cover preview" hidden></div></label>
           <label>Description<textarea id="game-description" maxlength="1200" required rows="5" placeholder="Describe your game..."></textarea></label>
           <p class="form-hint">Your experience will be published to Home and Experiences.</p>
           <div class="form-actions"><button type="button" class="secondary-button" id="cancel-create">Cancel</button><button type="submit" class="blue-button" id="publish-button">Publish</button></div>
@@ -571,7 +571,13 @@
     function bindImageUpload(scope) {
       const input = scope.querySelector('#game-image');
       const initialPreview = scope.querySelector('#image-preview');
-      if (initialPreview && !initialPreview.hidden) initialPreview.src = DEFAULT_GAME_IMAGE;
+      const uploadArea = scope.querySelector('#upload-area') || (initialPreview && initialPreview.closest('.upload-area'));
+      if (initialPreview) {
+        initialPreview.hidden = false;
+        initialPreview.onload = () => uploadArea && uploadArea.classList.add('loaded');
+        initialPreview.onerror = () => { initialPreview.hidden = true; if (uploadArea) uploadArea.classList.remove('loaded'); };
+        initialPreview.src = DEFAULT_GAME_IMAGE;
+      }
       input.addEventListener('change', async () => {
         const file = input.files && input.files[0];
         if (!file) return;
@@ -579,8 +585,11 @@
         try {
           pendingImage = await compressImage(file);
           const preview = scope.querySelector('#image-preview');
-          preview.src = pendingImage;
+          preview.onload = () => uploadArea && uploadArea.classList.add('loaded');
+          preview.onerror = () => { preview.hidden = true; if (uploadArea) uploadArea.classList.remove('loaded'); };
+          if (uploadArea) uploadArea.classList.remove('loaded');
           preview.hidden = false;
+          preview.src = pendingImage;
           scope.querySelector('#upload-label').textContent = file.name;
         } catch (error) { showFormError('Could not read this image. Try another file.'); }
       });
