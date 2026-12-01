@@ -18,9 +18,14 @@ module.exports = async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");
   const origin = req.headers.origin;
-  if (!origin || !ALLOWED_ORIGINS.includes(origin)) return send(res, 403, { error: "Origin is not allowed." });
-  res.setHeader("Access-Control-Allow-Origin", origin);
-  res.setHeader("Vary", "Origin");
+  // Same-origin GET requests may omit the Origin header. GET only reads
+  // account data and is still protected by the required Bearer session token.
+  if (origin && !ALLOWED_ORIGINS.includes(origin)) return send(res, 403, { error: "Origin is not allowed." });
+  if (!origin && req.method !== "GET") return send(res, 403, { error: "Origin is not allowed." });
+  if (origin) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Vary", "Origin");
+  }
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
   if (req.method === "OPTIONS") { res.status(204).end(); return; }
