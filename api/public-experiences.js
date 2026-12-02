@@ -45,6 +45,20 @@ module.exports = async function handler(req, res) {
         }
       }
       item.genre = typeof item.genre === "string" ? item.genre : "";
+      if (typeof item.id === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(item.id)) {
+        const prefix = "pinkori:game-stats:" + item.id;
+        const cutoff = Date.now() - 90000;
+        await redis(["ZREMRANGEBYSCORE", prefix + ":active", "-inf", String(cutoff)]);
+        const counts = await Promise.all([
+          redis(["ZCARD", prefix + ":active"]),
+          redis(["GET", prefix + ":visits"])
+        ]);
+        item.active = String(Number(counts[0]) || 0);
+        item.visits = String(Number(counts[1]) || 0);
+      } else {
+        item.active = "0";
+        item.visits = "0";
+      }
     }
     return res.status(200).json({ ok: true, experiences });
   } catch (error) {
