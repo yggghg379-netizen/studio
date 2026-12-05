@@ -670,7 +670,7 @@
           </form>
         </div>
         <section class="maturity-panel">
-          <div><h3>Maturity</h3><p id="maturity-status">${project.surveyCompleted ? 'Rating: ' + escapeText(project.maturity) : 'This experience has not completed the maturity survey.'}</p></div>
+          <div><h3>Maturity</h3><p id="maturity-status">${project.surveyCompleted ? escapeText(project.maturity) : 'This experience has not completed the maturity survey.'}</p></div>
           <button type="button" class="blue-button" id="survey-button">${project.surveyCompleted ? 'Retake Survey' : 'Take Survey'}</button>
         </section>
         <section class="maturity-panel">
