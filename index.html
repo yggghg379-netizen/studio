@@ -677,6 +677,10 @@
           <div><h3>Visibility</h3><p id="visibility-status">${project.visibility === 'public' ? 'Public: visible in PINKORI Games and clients.' : 'Private: visible only in your Studio account.'}</p></div>
           <button type="button" class="blue-button" id="visibility-button">${project.visibility === 'public' ? 'Make Private' : 'Make Public'}</button>
         </section>
+        <section class="maturity-panel">
+          <div><h3>Voice Chat</h3><p id="voice-chat-status">${project.voiceChat === true ? 'Supported: Voice Chat is enabled.' : 'Not Supported: Voice Chat is disabled.'}</p></div>
+          <button type="button" class="blue-button" id="voice-chat-button">${project.voiceChat === true ? 'Turn Off' : 'Turn On'}</button>
+        </section>
         <div class="engine-row"><div><h3>Game Engine</h3><p>Open the development workspace for this experience.</p></div><button type="button" class="blue-button" id="open-engine">Open Engine</button></div>
         <div class="delete-row"><button type="button" class="danger-button" id="delete-experience">Delete Experience</button></div>`);
       attachCoverImage(body.querySelector('#edit-cover-frame'), project.image, project.title);
@@ -685,8 +689,26 @@
       body.querySelector('#experience-form').addEventListener('submit', saveExperience);
       body.querySelector('#survey-button').addEventListener('click', () => openMaturitySurvey(id));
       body.querySelector('#visibility-button').addEventListener('click', () => toggleVisibility(id));
+      body.querySelector('#voice-chat-button').addEventListener('click', () => toggleVoiceChat(id));
       body.querySelector('#open-engine').addEventListener('click', openEngineNotice);
       body.querySelector('#delete-experience').addEventListener('click', () => deleteExperience(id));
+    }
+
+    async function toggleVoiceChat(id) {
+      const project = experiences.find(item => item.id === id);
+      if (!project) return;
+      const enabled = project.voiceChat !== true;
+      const button = document.querySelector('#voice-chat-button');
+      const status = document.querySelector('#voice-chat-status');
+      if (button) { button.disabled = true; button.textContent = enabled ? 'Enabling...' : 'Disabling...'; }
+      try {
+        await apiRequest('PATCH', { id, action: 'voiceChat', enabled });
+        await loadExperiences();
+        openEdit(id);
+      } catch (error) {
+        if (status) status.textContent = error.message || 'Could not change Voice Chat setting.';
+        if (button) { button.disabled = false; button.textContent = project.voiceChat === true ? 'Turn Off' : 'Turn On'; }
+      }
     }
 
     async function toggleVisibility(id) {
