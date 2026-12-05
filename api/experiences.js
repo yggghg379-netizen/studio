@@ -85,7 +85,7 @@ module.exports = async function handler(req, res) {
         if (project && project.visibility === "public") publicItems.unshift({
           id: project.id, title: project.title, description: project.description,
           image: project.image || "", developer: normalizeDeveloper(project.developer, creatorName),
-          genre: project.genre || "", ownerId: session.discordId,
+          genre: project.genre || "", voiceChat: project.voiceChat === true ? "Supported" : "Not Supported", ownerId: session.discordId,
           maturity: project.surveyCompleted ? project.maturity : "Not rated",
           visibility: "public", createdAt: project.createdAt, updatedAt: project.updatedAt,
           featured: true, chart: true
@@ -118,7 +118,7 @@ module.exports = async function handler(req, res) {
       if (image && (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(image) || image.length > 1500000)) return send(res, 400, { error: "Upload an image smaller than 1 MB." });
       const developer = creatorName;
       const genre = typeof body.genre === "string" ? body.genre.trim().slice(0, 40) : "";
-      const project = { id: crypto.randomUUID(), title, description, image, developer, genre, ownerId: session.discordId, visibility: "private", published: true, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), maturity: null, surveyCompleted: false };
+      const project = { id: crypto.randomUUID(), title, description, image, developer, genre, voiceChat: false, ownerId: session.discordId, visibility: "private", published: true, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), maturity: null, surveyCompleted: false };
       projects.unshift(project);
       await redis(["SET", key, JSON.stringify(projects)]);
       return send(res, 201, { ok: true, experience: project });
@@ -128,7 +128,19 @@ module.exports = async function handler(req, res) {
     const index = projects.findIndex(item => item && item.id === id);
     if (index < 0) return send(res, 404, { error: "Experience not found." });
     const project = projects[index];
-    if (body.action === "visibility") {
+    if (body.action === "voiceChat") {
+      if (typeof body.enabled !== "boolean") return send(res, 400, { error: "Choose whether Voice Chat is enabled." });
+      if (project.ownerId && project.ownerId !== session.discordId) return send(res, 403, { error: "You cannot change another creator's experience." });
+      project.ownerId = session.discordId;
+      project.voiceChat = body.enabled;
+      const allPublicRaw = await redis(["GET", publicKey]);
+      let allPublic = [];
+      if (allPublicRaw) { try { allPublic = JSON.parse(allPublicRaw); } catch (_) { allPublic = []; } }
+      if (!Array.isArray(allPublic)) allPublic = [];
+      const publicIndex = allPublic.findIndex(item => item && item.id === project.id);
+      if (publicIndex >= 0) allPublic[publicIndex].voiceChat = body.enabled ? "Supported" : "Not Supported";
+      await redis(["SET", publicKey, JSON.stringify(allPublic)]);
+    } else if (body.action === "visibility") {
       const visibility = body.visibility === "public" ? "public" : body.visibility === "private" ? "private" : "";
       if (!visibility) return send(res, 400, { error: "Choose public or private visibility." });
       if (project.ownerId && project.ownerId !== session.discordId) return send(res, 403, { error: "You cannot change another creator's experience." });
@@ -143,7 +155,7 @@ module.exports = async function handler(req, res) {
       if (visibility === "public") {
         allPublic.unshift({
           id: project.id, title: project.title, description: project.description,
-          image: project.image || "", developer: normalizeDeveloper(project.developer, creatorName), genre: project.genre || "", ownerId: session.discordId,
+          image: project.image || "", developer: normalizeDeveloper(project.developer, creatorName), genre: project.genre || "", voiceChat: project.voiceChat === true ? "Supported" : "Not Supported", ownerId: session.discordId,
           maturity: project.surveyCompleted ? project.maturity : "Not rated", visibility: "public",
           createdAt: project.createdAt, updatedAt: project.updatedAt,
           featured: true, chart: true
@@ -164,7 +176,7 @@ module.exports = async function handler(req, res) {
         const publicIndex = allPublic.findIndex(item => item && item.id === project.id);
         const publicProject = {
           id: project.id, title: project.title, description: project.description,
-          image: project.image || "", developer: normalizeDeveloper(project.developer, creatorName), genre: project.genre || "", ownerId: session.discordId,
+          image: project.image || "", developer: normalizeDeveloper(project.developer, creatorName), genre: project.genre || "", voiceChat: project.voiceChat === true ? "Supported" : "Not Supported", ownerId: session.discordId,
           maturity: project.surveyCompleted ? project.maturity : "Not rated", visibility: "public",
           createdAt: project.createdAt, updatedAt: new Date().toISOString(),
           featured: true, chart: true
@@ -192,7 +204,7 @@ module.exports = async function handler(req, res) {
       const publicIndex = allPublic.findIndex(item => item && item.id === project.id);
       const publicProject = {
         id: project.id, title: project.title, description: project.description,
-        image: project.image || "", developer: normalizeDeveloper(project.developer, creatorName), genre: project.genre || "", ownerId: session.discordId,
+        image: project.image || "", developer: normalizeDeveloper(project.developer, creatorName), genre: project.genre || "", voiceChat: project.voiceChat === true ? "Supported" : "Not Supported", ownerId: session.discordId,
         maturity: project.surveyCompleted ? project.maturity : "Not rated", visibility: "public",
         createdAt: project.createdAt, updatedAt: project.updatedAt,
         featured: true, chart: true
