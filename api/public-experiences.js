@@ -45,6 +45,7 @@ module.exports = async function handler(req, res) {
         }
       }
       item.genre = typeof item.genre === "string" ? item.genre : "";
+      item.voiceChat = item.voiceChat === "Supported" ? "Supported" : "Not Supported";
       if (typeof item.id === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(item.id)) {
         const prefix = "pinkori:game-stats:" + item.id;
         const cutoff = Date.now() - 90000;
