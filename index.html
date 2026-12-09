@@ -446,18 +446,47 @@
     const API_URL = '/api/experiences';
     const DEFAULT_GAME_IMAGE = 'https://pinkori-cdn.vercel.app/logogame.png';
     let accessToken = '';
+    let studioModerationBlocked = false;
+    let studioModerationTimer = null;
     let experiences = [];
     let editingId = null;
     let pendingImage = '';
     let currentAccountName = 'PINKORI Creator';
     let initializationStage = 'starting';
 
+    async function ensureStudioModeration() {
+      if (studioModerationBlocked) throw new Error('Studio access is blocked by account moderation.');
+      if (!accessToken) throw new Error('Studio session is not authenticated.');
+      let response, result;
+      try {
+        response = await fetch('https://pinkori-id.vercel.app/api/moderation/status', {
+          method: 'GET', cache: 'no-store', headers: { 'Authorization': 'Bearer ' + accessToken }
+        });
+        result = await response.json().catch(() => ({}));
+      } catch (error) {
+        studioModerationBlocked = true;
+        showStudioBan(null, true);
+        throw new Error('Unable to verify account status. Studio access is paused.');
+      }
+      if (!response.ok) {
+        studioModerationBlocked = true;
+        showStudioBan(null, true);
+        throw new Error(result.error || 'Unable to verify account status. Studio access is paused.');
+      }
+      if (result.banned) {
+        studioModerationBlocked = true;
+        showStudioBan(result.ban);
+        throw new Error('This account is banned from PINKORI Studio.');
+      }
+      return true;
+    }
+
     function apiRequest(method, body) {
-      return fetch(API_URL, {
+      return ensureStudioModeration().then(() => fetch(API_URL, {
         method,
         headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + accessToken },
         body: body ? JSON.stringify(body) : undefined
-      }).then(async response => {
+      })).then(async response => {
         const result = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(result.error || 'Request failed.');
         return result;
@@ -896,11 +925,14 @@
     }
 
 
-function showStudioBan(ban){
+function showStudioBan(ban,verificationFailed){
+ studioModerationBlocked = true;
+ if(studioModerationTimer){clearInterval(studioModerationTimer);studioModerationTimer=null;}
  const screen=document.getElementById("pinkoriStudioBan");if(!screen)return;
- document.getElementById("pinkoriStudioBanReason").textContent="Reason: "+(ban?.reason||"No reason provided.");
- document.getElementById("pinkoriStudioBanExpiry").textContent=ban?.expiresAt?"Ban expires: "+new Date(ban.expiresAt).toLocaleString():"This ban has no expiration date.";
+ document.getElementById("pinkoriStudioBanReason").textContent=verificationFailed?"Unable to verify account status. Studio access is paused until the server can confirm your account.":"Reason: "+(ban?.reason||"No reason provided.")+(ban?.offensiveItem?"\nOffensive item: "+ban.offensiveItem:"")+(ban?.moderatorNote?"\nModerator note: "+ban.moderatorNote:"");
+ document.getElementById("pinkoriStudioBanExpiry").textContent=verificationFailed?"Check your connection and reload Studio to verify again.":ban?.expiresAt?"Ban expires: "+new Date(ban.expiresAt).toLocaleString():"This ban has no expiration date.";
  screen.style.display="flex";
+ document.body.style.overflow="hidden";
 }
 
     async function initializeStudioAccount() {
@@ -925,9 +957,19 @@ function showStudioBan(ban){
         }
         accessToken = result.accessToken;
         const moderationResponse=await fetch('https://pinkori-id.vercel.app/api/moderation/status',{headers:{Authorization:'Bearer '+accessToken},cache:'no-store'});
-        const moderation=await moderationResponse.json();
+        const moderation=await moderationResponse.json().catch(()=>({}));
+        if(!moderationResponse.ok){showStudioBan(null,true);return false;}
         if(moderation.banned){showStudioBan(moderation.ban);return false;}
-        if(!moderationResponse.ok)throw new Error(moderation.error||'Could not verify account status.');
+        studioModerationBlocked = false;
+        if(studioModerationTimer)clearInterval(studioModerationTimer);
+        studioModerationTimer=setInterval(async()=>{
+          try {
+            const check=await fetch('https://pinkori-id.vercel.app/api/moderation/status',{headers:{Authorization:'Bearer '+accessToken},cache:'no-store'});
+            const state=await check.json().catch(()=>({}));
+            if(!check.ok){showStudioBan(null,true);return;}
+            if(state.banned)showStudioBan(state.ban);
+          } catch (_) { showStudioBan(null,true); }
+        },15000);
         initializationStage = 'Loading Studio projects from storage';
         const account = result.account;
         const username = account.username || account.discordUsername || 'Discord user';
@@ -942,6 +984,7 @@ function showStudioBan(ban){
         await loadExperiences();
         return true;
       } catch (error) {
+        if (studioModerationBlocked) return false;
         console.error('PINKORI Studio initialization failed:', error);
         document.getElementById('discord-username').textContent = 'Sign-in failed';
         document.getElementById('welcome-username').textContent = '';
