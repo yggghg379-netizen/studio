@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Roblox Avatar Editor — Authentic R15</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif; user-select: none; }
+  body { background: #191b1d; color: #fff; height: 100vh; display: flex; overflow: hidden; }
+
+  /* Левая колонка: Каталог / Переодевалка */
+  .catalog-panel {
+    width: 56%; background: #191b1d; display: flex; flex-direction: column;
+    border-right: 1px solid #2b2d31; overflow: hidden;
+  }
+
+  .catalog-topbar {
+    height: 52px; background: #191b1d; display: flex; align-items: center;
+    justify-content: center; padding: 0 20px; position: relative; flex-shrink: 0;
+  }
+  .mode-switch {
+    display: flex; background: #232527; border-radius: 8px; padding: 3px;
+  }
+  .mode-btn {
+    border: none; background: transparent; color: #bdbebe; padding: 6px 20px;
+    border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 14px; transition: 0.15s;
+  }
+  .mode-btn.active { background: #393b3d; color: #fff; }
+
+  .search-wrap {
+    position: absolute; right: 20px; display: flex; align-items: center; gap: 6px;
+  }
+  .search-input {
+    width: 0; opacity: 0; padding: 6px 0; border: none; border-radius: 6px;
+    background: #232527; color: #fff; font-size: 13px; outline: none; transition: 0.2s;
+  }
+  .search-input.open { width: 170px; opacity: 1; padding: 6px 10px; border: 1px solid #393b3d; }
+  .search-btn {
+    background: none; border: none; color: #bdbebe; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; padding: 6px; border-radius: 6px;
+  }
+  .search-btn:hover { background: #232527; color: #fff; }
+
+  .tabs {
+    display: flex; gap: 20px; border-bottom: 1px solid #2b2d31; padding: 0 20px;
+    flex-shrink: 0; overflow-x: auto;
+  }
+  .tab {
+    background: none; border: none; color: #bdbebe; font-size: 14px; font-weight: 600;
+    cursor: pointer; padding: 10px 0; position: relative; white-space: nowrap;
+  }
+  .tab:hover { color: #fff; }
+  .tab.active { color: #fff; }
+  .tab.active::after {
+    content: ''; position: absolute; bottom: 0; left: 0; right: 0; height: 2px; background: #fff;
+  }
+
+  .catalog-scroll { flex: 1; padding: 16px 20px; overflow-y: auto; }
+  .catalog-scroll::-webkit-scrollbar { width: 6px; }
+  .catalog-scroll::-webkit-scrollbar-thumb { background: #393b3d; border-radius: 3px; }
+
+  .section-title { font-size: 18px; font-weight: 700; margin-bottom: 14px; }
+  .grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+    gap: 12px; margin-bottom: 24px;
+  }
+  .card {
+    background: #232527; border-radius: 8px; padding: 8px; cursor: pointer;
+    transition: 0.15s; border: 2px solid transparent; position: relative;
+  }
+  .card:hover { background: #2c2f32; }
+  .card.equipped { border-color: #fff; }
+  .thumb {
+    width: 100%; aspect-ratio: 1; background: #393b3d; border-radius: 6px;
+    display: flex; align-items: center; justify-content: center; margin-bottom: 8px; overflow: hidden;
+    font-size: 32px;
+  }
+  .item-name { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item-creator { font-size: 11px; color: #9ea0a2; margin-top: 2px; }
+  .item-price { font-size: 11px; color: #bdbebe; margin-top: 4px; font-weight: 600; }
+
+  /* Правая колонка: 3D-подиум */
+  .viewport {
+    width: 44%; position: relative; display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 50% 42%, #6e737b 0%, #4b4f56 50%, #32353a 100%);
+    cursor: grab; overflow: hidden;
+  }
+  .viewport:active { cursor: grabbing; }
+
+  .viewport-tools {
+    position: absolute; top: 16px; left: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 10;
+  }
+  .tool-btn {
+    width: 36px; height: 36px; border-radius: 8px; border: none; background: rgba(25,27,29,0.78);
+    color: #fff; cursor: pointer; font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center;
+    backdrop-filter: blur(4px); transition: 0.15s;
+  }
+  .tool-btn:hover { background: rgba(57,59,61,0.95); }
+  .tool-btn.active { background: #fff; color: #111; }
+
+  .balance {
+    position: absolute; top: 16px; right: 16px; background: rgba(25,27,29,0.78);
+    padding: 6px 12px; border-radius: 8px; font-size: 13px; font-weight: 700; z-index: 10;
+    backdrop-filter: blur(4px);
+  }
+  .hint {
+    position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+    background: rgba(25,27,29,0.65); padding: 5px 12px; border-radius: 20px;
+    font-size: 12px; color: #d4d4d8; pointer-events: none; white-space: nowrap; z-index: 10;
+  }
+
+  #avatarCanvas { width: 100%; height: 100%; display: block; }
+</style>
+</head>
+<body>
+
+  <!-- Левая половина: Каталог -->
+  <div class="catalog-panel">
+    <div class="catalog-topbar">
+      <div class="mode-switch">
+        <button class="mode-btn active" onclick="setMode('marketplace', this)">Marketplace</button>
+        <button class="mode-btn" onclick="setMode('customize', this)">Customize</button>
+      </div>
+      <div class="search-wrap">
+        <input type="text" id="searchInput" class="search-input" placeholder="Поиск предметов..." oninput="onSearch(this.value)">
+        <button class="search-btn" onclick="toggleSearch()" title="Поиск">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab active" onclick="filterItems('all', this)">All</button>
+      <button class="tab" onclick="filterItems('body', this)">Body</button>
+      <button class="tab" onclick="filterItems('clothing', this)">Clothing</button>
+      <button class="tab" onclick="filterItems('accessories', this)">Accessories</button>
+      <button class="tab" onclick="filterItems('animations', this)">Animations</button>
+    </div>
+
+    <div class="catalog-scroll">
+      <div class="section-title" id="sectionTitle">Recommended For You</div>
+      <div class="grid" id="itemsGrid"></div>
+    </div>
+  </div>
+
+  <!-- Правая половина: Настоящий 3D-рендер R15 -->
+  <div class="viewport" id="viewport">
+    <div class="viewport-tools">
+      <button class="tool-btn" id="r15Btn" onclick="toggleR15Seams()" title="Показать сегменты R15">R15</button>
+      <button class="tool-btn active" id="animBtn" onclick="toggleAnimMode()" title="Переключить позу (Idle / Walk)">🧍</button>
+      <button class="tool-btn" onclick="resetCamera()" title="Сбросить камеру">⟲</button>
+    </div>
+    <div class="balance">⏣ 2</div>
+    <div class="hint">Зажмите ЛКМ для вращения • Колёсико для зума</div>
+    <canvas id="avatarCanvas"></canvas>
+  </div>
+
+<script>
+const canvas = document.getElementById('avatarCanvas');
+const ctx = canvas.getContext('2d');
+const viewport = document.getElementById('viewport');
+
+let width = 0, height = 0;
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  width = viewport.clientWidth;
+  height = viewport.clientHeight;
+  canvas.width = width * dpr;
+  canvas.height = height * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener('resize', resize);
+resize();
+
+// Состояние аватара
+const avatarState = {
+  skinHead: '#f5cd30',
+  skinArms: '#f5cd30',
+  skinTorso: '#1769ff',
+  skinLegs: '#4b974b',
+  faceId: 'classic',
+  shirtId: 'noob',
+  pantsId: 'noob',
+  hatId: 'none',
+  hairId: 'none',
+  showSeams: false,
+  animMode: 'idle'
+};
+
+// Камера
+let camYaw = -0.38;
+let camPitch = 0.14;
+let camZoom = 1.0;
+let isDragging = false;
+let lastX = 0, lastY = 0;
+
+viewport.addEventListener('mousedown', e => {
+  if (e.target.closest('.viewport-tools')) return;
+  isDragging = true;
+  lastX = e.clientX;
+  lastY = e.clientY;
+});
+window.addEventListener('mousemove', e => {
+  if (!isDragging) return;
+  const dx = e.clientX - lastX;
+  const dy = e.clientY - lastY;
+  lastX = e.clientX;
+  lastY = e.clientY;
+  camYaw += dx * 0.008;
+  camPitch = Math.max(-0.6, Math.min(0.85, camPitch + dy * 0.006));
+});
+window.addEventListener('mouseup', () => isDragging = false);
+
+viewport.addEventListener('touchstart', e => {
+  if (e.target.closest('.viewport-tools')) return;
+  isDragging = true;
+  lastX = e.touches[0].clientX;
+  lastY = e.touches[0].clientY;
+}, { passive: true });
+window.addEventListener('touchmove', e => {
+  if (!isDragging) return;
+  const dx = e.touches[0].clientX - lastX;
+  const dy = e.touches[0].clientY - lastY;
+  lastX = e.touches[0].clientX;
+  lastY = e.touches[0].clientY;
+  camYaw += dx * 0.008;
+  camPitch = Math.max(-0.6, Math.min(0.85, camPitch + dy * 0.006));
+}, { passive: true });
+window.addEventListener('touchend', () => isDragging = false);
+
+viewport.addEventListener('wheel', e => {
+  e.preventDefault();
+  camZoom = Math.max(0.55, Math.min(1.85, camZoom - e.deltaY * 0.001));
+}, { passive: false });
+
+function resetCamera() {
+  camYaw = -0.38;
+  camPitch = 0.14;
+  camZoom = 1.0;
+}
+
+function toggleR15Seams() {
+  avatarState.showSeams = !avatarState.showSeams;
+  document.getElementById('r15Btn').classList.toggle('active', avatarState.showSeams);
+}
+
+function toggleAnimMode() {
+  avatarState.animMode = avatarState.animMode === 'idle' ? 'walk' : 'idle';
+  const btn = document.getElementById('animBtn');
+  btn.textContent = avatarState.animMode === 'idle' ? '🧍' : '🏃';
+}
+
+// 3D Математика
+function rotX(p, a) {
+  const c = Math.cos(a), s = Math.sin(a);
+  return [p[0], p[1]*c - p[2]*s, p[1]*s + p[2]*c];
+}
+function rotY(p, a) {
+  const c = Math.cos(a), s = Math.sin(a);
+  return [p[0]*c + p[2]*s, p[1], -p[0]*s + p[2]*c];
+}
+function rotZ(p, a) {
+  const c = Math.cos(a), s = Math.sin(a);
+  return [p[0]*c - p[1]*s, p[0]*s + p[1]*c, p[2]];
+}
+function addV(a, b) { return [a[0]+b[0], a[1]+b[1], a[2]+b[2]]; }
+function subV(a, b) { return [a[0]-b[0], a[1]-b[1], a[2]-b[2]]; }
+function crossV(a, b) {
+  return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+}
+function normV(v) {
+  const l = Math.hypot(v[0], v[1], v[2]) || 1;
+  return [v[0]/l, v[1]/l, v[2]/l];
+}
+function dotV(a, b) { return a[0]*b[0] + a[1]*b[1] + a[2]*b[2]; }
+
+function shadeHex(hex, factor) {
+  const num = parseInt(hex.replace('#',''), 16);
+  let r = Math.min(255, Math.max(0, Math.round(((num >> 16) & 255) * factor)));
+  let g = Math.min(255, Math.max(0, Math.round(((num >> 8) & 255) * factor)));
+  let b = Math.min(255, Math.max(0, Math.round((num & 255) * factor)));
+  return `rgb(${r},${g},${b})`;
+}
+
+// Генерация R15 детали с фирменной фаской Roblox (beveled block)
+function createBeveledBox(w, h, d, bevel, color, tag = '') {
+  const hw = w/2, hh = h/2, hd = d/2;
+  const bw = Math.max(0, hw - bevel);
+  const bh = Math.max(0, hh - bevel);
+  const bd = Math.max(0, hd - bevel);
+
+  const faces = [];
+  // 6 основных граней
+  // Front (+Z)
+  faces.push({ pts: [[-bw, bh, hd], [bw, bh, hd], [bw, -bh, hd], [-bw, -bh, hd]], color, tag: tag + '_front' });
+  // Back (-Z)
+  faces.push({ pts: [[bw, bh, -hd], [-bw, bh, -hd], [-bw, -bh, -hd], [bw, -bh, -hd]], color, tag: tag + '_back' });
+  // Right (+X)
+  faces.push({ pts: [[hw, bh, bd], [hw, bh, -bd], [hw, -bh, -bd], [hw, -bh, bd]], color, tag });
+  // Left (-X)
+  faces.push({ pts: [[-hw, bh, -bd], [-hw, bh, bd], [-hw, -bh, bd], [-hw, -bh, -bd]], color, tag });
+  // Top (+Y)
+  faces.push({ pts: [[-bw, hh, -bd], [bw, hh, -bd], [bw, hh, bd], [-bw, hh, bd]], color, tag });
+  // Bottom (-Y)
+  faces.push({ pts: [[-bw, -hh, bd], [bw, -hh, bd], [bw, -hh, -bd], [-bw, -hh, -bd]], color, tag });
+
+  // 12 фасок по ребрам
+  if (bevel > 0.001) {
+    // Верхние 4 ребра
+    faces.push({ pts: [[-bw, hh, bd], [bw, hh, bd], [bw, bh, hd], [-bw, bh, hd]], color, tag });
+    faces.push({ pts: [[bw, hh, -bd], [-bw, hh, -bd], [-bw, bh, -hd], [bw, bh, -hd]], color, tag });
+    faces.push({ pts: [[bw, hh, bd], [bw, hh, -bd], [hw, bh, -bd], [hw, bh, bd]], color, tag });
+    faces.push({ pts: [[-bw, hh, -bd], [-bw, hh, bd], [-hw, bh, bd], [-hw, bh, -bd]], color, tag });
+    // Нижние 4 ребра
+    faces.push({ pts: [[-bw, -bh, hd], [bw, -bh, hd], [bw, -hh, bd], [-bw, -hh, bd]], color, tag });
+    faces.push({ pts: [[bw, -bh, -hd], [-bw, -bh, -hd], [-bw, -hh, -bd], [bw, -hh, -bd]], color, tag });
+    faces.push({ pts: [[hw, -bh, bd], [hw, -bh, -bd], [bw, -hh, -bd], [bw, -hh, bd]], color, tag });
+    faces.push({ pts: [[-hw, -bh, -bd], [-hw, -bh, bd], [-bw, -hh, bd], [-bw, -hh, -bd]], color, tag });
+    // Вертикальные 4 ребра
+    faces.push({ pts: [[bw, bh, hd], [hw, bh, bd], [hw, -bh, bd], [bw, -bh, hd]], color, tag });
+    faces.push({ pts: [[-hw, bh, bd], [-bw, bh, hd], [-bw, -bh, hd], [-hw, -bh, bd]], color, tag });
+    faces.push({ pts: [[hw, bh, -bd], [bw, bh, -hd], [bw, -bh, -hd], [hw, -bh, -bd]], color, tag });
+    faces.push({ pts: [[-bw, bh, -hd], [-hw, bh, -bd], [-hw, -bh, -bd], [-bw, -bh, -hd]], color, tag });
+  }
+  return faces;
+}
+
+// Гладкая скруглённая голова Roblox (без лего-штырька сверху!)
+function createSmoothRobloxHead(radius, height, color) {
+  const faces = [];
+  const segs = 20;
+  // Профиль скруглённого цилиндра (капсулы со слегка плоскими верхом и низом, как голова в Roblox)
+  const hh = height / 2;
+  const r = radius;
+  const profile = [
+    { y: -hh, r: r * 0.45 },
+    { y: -hh + 0.06, r: r * 0.82 },
+    { y: -hh + 0.16, r: r * 0.98 },
+    { y: -hh * 0.35, r: r },
+    { y: hh * 0.35, r: r },
+    { y: hh - 0.16, r: r * 0.98 },
+    { y: hh - 0.06, r: r * 0.82 },
+    { y: hh, r: r * 0.45 }
+  ];
+
+  for (let j = 0; j < profile.length - 1; j++) {
+    const p1 = profile[j];
+    const p2 = profile[j + 1];
+    for (let i = 0; i < segs; i++) {
+      const a1 = (i / segs) * Math.PI * 2;
+      const a2 = ((i + 1) / segs) * Math.PI * 2;
+      const v1 = [Math.sin(a1) * p1.r, p1.y, Math.cos(a1) * p1.r];
+      const v2 = [Math.sin(a2) * p1.r, p1.y, Math.cos(a2) * p1.r];
+      const v3 = [Math.sin(a2) * p2.r, p2.y, Math.cos(a2) * p2.r];
+      const v4 = [Math.sin(a1) * p2.r, p2.y, Math.cos(a1) * p2.r];
+      faces.push({ pts: [v4, v3, v2, v1], color, tag: 'head_mesh' });
+    }
+  }
+
+  // Гладкая крышка сверху и снизу без выступа
+  const topCap = [];
+  const botCap = [];
+  const topP = profile[profile.length - 1];
+  const botP = profile[0];
+  for (let i = 0; i < segs; i++) {
+    const a = (i / segs) * Math.PI * 2;
+    topCap.push([Math.sin(a) * topP.r, topP.y, Math.cos(a) * topP.r]);
+    botCap.unshift([Math.sin(a) * botP.r, botP.y, Math.cos(a) * botP.r]);
+  }
+  faces.push({ pts: topCap, color, tag: 'head_cap' });
+  faces.push({ pts: botCap, color, tag: 'head_cap' });
+
+  return faces;
+}
+
+// Трансформация меша (локальный поворот -> смещение -> родительский поворот -> родительское смещение)
+function transformFaces(faces, localRot, localPos, parentRot = [0,0,0], parentPos = [0,0,0]) {
+  return faces.map(f => {
+    const pts = f.pts.map(p => {
+      let v = rotX(p, localRot[0]);
+      v = rotY(v, localRot[1]);
+      v = rotZ(v, localRot[2]);
+      v = addV(v, localPos);
+      v = rotX(v, parentRot[0]);
+      v = rotY(v, parentRot[1]);
+      v = rotZ(v, parentRot[2]);
+      v = addV(v, parentPos);
+      return v;
+    });
+    return { pts, color: f.color, tag: f.tag };
+  });
+}
+
+// Рисование векторного лица Roblox поверх головы
+function drawRobloxFace(projectedHeadCenter, headScale, headForward, headRight, headUp) {
+  if (headForward[2] < 0.05) return; // Лицо отвернуто от камеры
+
+  ctx.save();
+  // Аффинная матрица проекции плоскости лица
+  const cx = projectedHeadCenter.x;
+  const cy = projectedHeadCenter.y;
+  ctx.transform(
+    headRight[0] * headScale, headRight[1] * headScale,
+    -headUp[0] * headScale, -headUp[1] * headScale,
+    cx, cy
+  );
+
+  const fid = avatarState.faceId;
+  if (fid === 'classic') {
+    // Классическая улыбка :)
+    ctx.fillStyle = '#141414';
+    ctx.beginPath(); ctx.ellipse(-0.22, -0.14, 0.075, 0.11, 0, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0.22, -0.14, 0.075, 0.11, 0, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(-0.24, -0.18, 0.026, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(0.20, -0.18, 0.026, 0, Math.PI*2); ctx.fill();
+
+    ctx.strokeStyle = '#141414';
+    ctx.lineWidth = 0.065;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(0, 0.04, 0.25, 0.22 * Math.PI, 0.78 * Math.PI);
+    ctx.stroke();
+  } else if (fid === 'cheeks') {
+    // Лицо "Щеки" (как на скриншоте)
+    ctx.fillStyle = '#141414';
+    ctx.beginPath(); ctx.ellipse(-0.23, -0.12, 0.07, 0.105, 0, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0.23, -0.12, 0.07, 0.105, 0, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(-0.25, -0.16, 0.024, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(0.21, -0.16, 0.024, 0, Math.PI*2); ctx.fill();
+
+    ctx.strokeStyle = '#141414';
+    ctx.lineWidth = 0.055;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(0, 0.06, 0.21, 0.2 * Math.PI, 0.8 * Math.PI);
+    ctx.stroke();
+    // Ямочки на щеках
+    ctx.lineWidth = 0.045;
+    ctx.beginPath(); ctx.arc(-0.24, 0.15, 0.06, -0.4, 0.6); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0.24, 0.15, 0.06, Math.PI - 0.6, Math.PI + 0.4); ctx.stroke();
+  } else if (fid === 'chill') {
+    // Chill Face
+    ctx.fillStyle = '#141414';
+    ctx.beginPath(); ctx.ellipse(-0.22, -0.12, 0.08, 0.05, 0, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0.22, -0.12, 0.08, 0.05, 0, 0, Math.PI*2); ctx.fill();
+    ctx.strokeStyle = '#141414';
+    ctx.lineWidth = 0.055;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-0.22, 0.14);
+    ctx.quadraticCurveTo(0.02, 0.24, 0.26, 0.10);
+    ctx.stroke();
+  } else if (fid === 'man') {
+    // Man Face
+    ctx.strokeStyle = '#141414';
+    ctx.lineWidth = 0.065;
+    ctx.lineCap = 'round';
+    // Брови
+    ctx.beginPath(); ctx.moveTo(-0.34, -0.25); ctx.lineTo(-0.10, -0.22); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0.10, -0.22); ctx.lineTo(0.34, -0.25); ctx.stroke();
+    // Глаза
+    ctx.fillStyle = '#141414';
+    ctx.beginPath(); ctx.ellipse(-0.22, -0.12, 0.085, 0.055, 0, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0.22, -0.12, 0.085, 0.055, 0, 0, Math.PI*2); ctx.fill();
+    // Ухмылка
+    ctx.lineWidth = 0.055;
+    ctx.beginPath();
+    ctx.moveTo(-0.20, 0.16);
+    ctx.quadraticCurveTo(0.05, 0.22, 0.26, 0.11);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// Главный цикл рендера
+let time = 0;
+function render() {
+  time += 0.035;
+  ctx.clearRect(0, 0, width, height);
+
+  const fov = 560 * camZoom;
+  const camDist = 6.2;
+  const lightDir = normV([0.45, 0.85, 0.65]);
+
+  function project(p) {
+    // Поворот камеры
+    let v = rotY(p, camYaw);
+    v = rotX(v, camPitch);
+    const z = v[2] + camDist;
+    const scale = fov / Math.max(0.1, z);
+    return {
+      x: width / 2 + v[0] * scale,
+      y: height / 2 - v[1] * scale + 18,
+      z: z,
+      scale: scale,
+      v3: v
+    };
+  }
+
+  // Тень на полу под персонажем
+  const shadowCenter = project([0, -2.05, 0]);
+  ctx.save();
+  ctx.fillStyle = 'rgba(15, 17, 20, 0.42)';
+  ctx.beginPath();
+  ctx.ellipse(shadowCenter.x, shadowCenter.y, 1.35 * shadowCenter.scale, 0.48 * shadowCenter.scale, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Анимационные углы суставов R15
+  const isWalk = avatarState.animMode === 'walk';
+  const walkCycle = isWalk ? Math.sin(time * 2.2) : 0;
+  const idleBreath = Math.sin(time * 1.1) * 0.03;
+
+  const torsoBob = isWalk ? Math.abs(Math.cos(time * 2.2)) * 0.08 : idleBreath;
+  const upperTorsoTilt = isWalk ? [0.06, walkCycle * 0.12, 0] : [0, 0, 0];
+  const headTilt = isWalk ? [-0.04, -walkCycle * 0.08, 0] : [idleBreath * 0.4, Math.sin(time * 0.5) * 0.05, 0];
+
+  const lShoulder = isWalk ? [walkCycle * 0.65, 0, 0.06] : [0, 0, 0.06 + idleBreath * 0.4];
+  const lElbow = isWalk ? [Math.max(0, -walkCycle) * 0.45 + 0.15, 0, 0] : [0.08, 0, 0];
+
+  const rShoulder = isWalk ? [-walkCycle * 0.65, 0, -0.06] : [0, 0, -0.06 - idleBreath * 0.4];
+  const rElbow = isWalk ? [Math.max(0, walkCycle) * 0.45 + 0.15, 0, 0] : [0.08, 0, 0];
+
+  const lHip = isWalk ? [-walkCycle * 0.7, 0, 0.01] : [0, 0, 0.01];
+  const lKnee = isWalk ? [Math.max(0, walkCycle) * 0.75, 0, 0] : [0, 0, 0];
+
+  const rHip = isWalk ? [walkCycle * 0.7, 0, -0.01] : [0, 0, -0.01];
+  const rKnee = isWalk ? [Math.max(0, -walkCycle) * 0.75, 0, 0] : [0, 0, 0];
+
+  const seamGap = avatarState.showSeams ? 0.045 : 0.008;
+  const bevel = 0.055;
+
+  let allFaces = [];
+
+  // 1. LowerTorso (таз R15)
+  const lowerTorsoPos = [0, 0.05 + torsoBob, 0];
+  const lowerTorsoFaces = createBeveledBox(1.88, 0.42, 0.96, bevel, avatarState.skinTorso, 'lower_torso');
+  allFaces.push(...transformFaces(lowerTorsoFaces, [0,0,0], lowerTorsoPos));
+
+  // 2. UpperTorso (грудь R15)
+  const upperTorsoPos = [0, 0.84 + seamGap + torsoBob, 0];
+  const upperTorsoFaces = createBeveledBox(1.94, 1.16, 0.98, bevel, avatarState.skinTorso, 'upper_torso');
+  allFaces.push(...transformFaces(upperTorsoFaces, upperTorsoTilt, upperTorsoPos));
+
+  // 3. Head (Гладкая скруглённая голова Roblox без лего-выступа)
+  const headPos = [0, 1.98 + seamGap * 2 + torsoBob, 0];
+  const headFaces = createSmoothRobloxHead(0.62, 1.06, avatarState.skinHead);
+  allFaces.push(...transformFaces(headFaces, headTilt, headPos));
+
+  // Волосы / Шапки на голове
+  if (avatarState.hatId === 'blue_cap') {
+    const capCrown = createBeveledBox(1.28, 0.44, 1.28, 0.14, '#1d4ed8', 'hat');
+    const capVisor = createBeveledBox(1.16, 0.1, 0.65, 0.04, '#1e3a8a', 'hat');
+    allFaces.push(...transformFaces(capCrown, [0,0,0], [0, 0.44, 0], headTilt, headPos));
+    allFaces.push(...transformFaces(capVisor, [0.1,0,0], [0, 0.24, 0.65], headTilt, headPos));
+  } else if (avatarState.hatId === 'santa') {
+    const trim = createBeveledBox(1.34, 0.24, 1.34, 0.08, '#f8fafc', 'hat');
+    const redPart = createBeveledBox(1.12, 0.45, 1.12, 0.16, '#dc2626', 'hat');
+    const pom = createBeveledBox(0.32, 0.32, 0.32, 0.12, '#ffffff', 'hat');
+    allFaces.push(...transformFaces(trim, [0,0,0], [0, 0.38, 0], headTilt, headPos));
+    allFaces.push(...transformFaces(redPart, [-0.15,0,0], [0, 0.62, -0.06], headTilt, headPos));
+    allFaces.push(...transformFaces(pom, [0,0,0], [0, 0.72, -0.62], headTilt, headPos));
+  }
+
+  if (avatarState.hairId === 'ginger_long') {
+    const hairTop = createBeveledBox(1.34, 0.42, 1.36, 0.14, '#d9531e', 'hair');
+    const hairBack = createBeveledBox(1.36, 1.65, 0.36, 0.08, '#c2410c', 'hair');
+    const hairSideL = createBeveledBox(0.26, 1.45, 0.95, 0.06, '#ea580c', 'hair');
+    const hairSideR = createBeveledBox(0.26, 1.45, 0.95, 0.06, '#ea580c', 'hair');
+    allFaces.push(...transformFaces(hairTop, [0,0,0], [0, 0.40, -0.02], headTilt, headPos));
+    allFaces.push(...transformFaces(hairBack, [0,0,0], [0, -0.35, -0.54], headTilt, headPos));
+    allFaces.push(...transformFaces(hairSideL, [0,0,0], [-0.62, -0.25, -0.06], headTilt, headPos));
+    allFaces.push(...transformFaces(hairSideR, [0,0,0], [0.62, -0.25, -0.06], headTilt, headPos));
+  } else if (avatarState.hairId === 'black_messy') {
+    const hairTop = createBeveledBox(1.36, 0.48, 1.38, 0.15, '#18181b', 'hair');
+    const hairBack = createBeveledBox(1.32, 0.85, 0.35, 0.08, '#18181b', 'hair');
+    allFaces.push(...transformFaces(hairTop, [0,0,0], [0, 0.42, 0.02], headTilt, headPos));
+    allFaces.push(...transformFaces(hairBack, [0,0,0], [0, 0.05, -0.54], headTilt, headPos));
+  }
+
+  // 4. Левая рука R15 (LeftUpperArm, LeftLowerArm, LeftHand)
+  const armColor = avatarState.shirtId === 'hoodie_black' || avatarState.shirtId === 'jacket_blue'
+    ? avatarState.skinTorso : avatarState.skinArms;
+
+  const lShoulderPivot = [-1.46 - seamGap, 1.36 + torsoBob, 0];
+  const lUpperArm = createBeveledBox(0.88, 0.76, 0.88, bevel, armColor, 'l_upper_arm');
+  allFaces.push(...transformFaces(lUpperArm, [0,0,0], [0, -0.36, 0], lShoulder, lShoulderPivot));
+
+  // Локоть и кисть
+  let lElbowPos = rotX([0, -0.76 - seamGap, 0], lShoulder[0]);
+  lElbowPos = rotZ(lElbowPos, lShoulder[2]);
+  lElbowPos = addV(lElbowPos, lShoulderPivot);
+  const lCombinedArmRot = [lShoulder[0] + lElbow[0], lShoulder[1], lShoulder[2]];
+
+  const lLowerArm = createBeveledBox(0.86, 0.72, 0.86, bevel, armColor, 'l_lower_arm');
+  const lHand = createBeveledBox(0.84, 0.34, 0.84, bevel, avatarState.skinArms, 'l_hand');
+  allFaces.push(...transformFaces(lLowerArm, [0,0,0], [0, -0.35, 0], lCombinedArmRot, lElbowPos));
+  allFaces.push(...transformFaces(lHand, [0,0,0], [0, -0.89 - seamGap, 0], lCombinedArmRot, lElbowPos));
+
+  // 5. Правая рука R15 (RightUpperArm, RightLowerArm, RightHand)
+  const rShoulderPivot = [1.46 + seamGap, 1.36 + torsoBob, 0];
+  const rUpperArm = createBeveledBox(0.88, 0.76, 0.88, bevel, armColor, 'r_upper_arm');
+  allFaces.push(...transformFaces(rUpperArm, [0,0,0], [0, -0.36, 0], rShoulder, rShoulderPivot));
+
+  let rElbowPos = rotX([0, -0.76 - seamGap, 0], rShoulder[0]);
+  rElbowPos = rotZ(rElbowPos, rShoulder[2]);
+  rElbowPos = addV(rElbowPos, rShoulderPivot);
+  const rCombinedArmRot = [rShoulder[0] + rElbow[0], rShoulder[1], rShoulder[2]];
+
+  const rLowerArm = createBeveledBox(0.86, 0.72, 0.86, bevel, armColor, 'r_lower_arm');
+  const rHand = createBeveledBox(0.84, 0.34, 0.84, bevel, avatarState.skinArms, 'r_hand');
+  allFaces.push(...transformFaces(rLowerArm, [0,0,0], [0, -0.35, 0], rCombinedArmRot, rElbowPos));
+  allFaces.push(...transformFaces(rHand, [0,0,0], [0, -0.89 - seamGap, 0], rCombinedArmRot, rElbowPos));
+
+  // 6. Левая нога R15 (LeftUpperLeg, LeftLowerLeg, LeftFoot)
+  const lHipPivot = [-0.48 - seamGap * 0.5, -0.18 - seamGap + torsoBob, 0];
+  const lUpperLeg = createBeveledBox(0.90, 0.78, 0.92, bevel, avatarState.skinLegs, 'l_upper_leg');
+  allFaces.push(...transformFaces(lUpperLeg, [0,0,0], [0, -0.38, 0], lHip, lHipPivot));
+
+  let lKneePos = rotX([0, -0.78 - seamGap, 0], lHip[0]);
+  lKneePos = addV(lKneePos, lHipPivot);
+  const lCombinedLegRot = [lHip[0] + lKnee[0], 0, lHip[2]];
+
+  const lLowerLeg = createBeveledBox(0.88, 0.76, 0.90, bevel, avatarState.skinLegs, 'l_lower_leg');
+  const lFoot = createBeveledBox(0.88, 0.32, 0.92, bevel, avatarState.skinLegs, 'l_foot');
+  allFaces.push(...transformFaces(lLowerLeg, [0,0,0], [0, -0.37, 0], lCombinedLegRot, lKneePos));
+  allFaces.push(...transformFaces(lFoot, [0,0,0], [0, -0.92 - seamGap, 0], lCombinedLegRot, lKneePos));
+
+  // 7. Правая нога R15 (RightUpperLeg, RightLowerLeg, RightFoot)
+  const rHipPivot = [0.48 + seamGap * 0.5, -0.18 - seamGap + torsoBob, 0];
+  const rUpperLeg = createBeveledBox(0.90, 0.78, 0.92, bevel, avatarState.skinLegs, 'r_upper_leg');
+  allFaces.push(...transformFaces(rUpperLeg, [0,0,0], [0, -0.38, 0], rHip, rHipPivot));
+
+  let rKneePos = rotX([0, -0.78 - seamGap, 0], rHip[0]);
+  rKneePos = addV(rKneePos, rHipPivot);
+  const rCombinedLegRot = [rHip[0] + rKnee[0], 0, rHip[2]];
+
+  const rLowerLeg = createBeveledBox(0.88, 0.76, 0.90, bevel, avatarState.skinLegs, 'r_lower_leg');
+  const rFoot = createBeveledBox(0.88, 0.32, 0.92, bevel, avatarState.skinLegs, 'r_foot');
+  allFaces.push(...transformFaces(rLowerLeg, [0,0,0], [0, -0.37, 0], rCombinedLegRot, rKneePos));
+  allFaces.push(...transformFaces(rFoot, [0,0,0], [0, -0.92 - seamGap, 0], rCombinedLegRot, rKneePos));
+
+  // Проецирование, отсечение задних граней и сортировка по глубине (Painter's Algorithm)
+  const renderList = [];
+  for (const f of allFaces) {
+    const proj = f.pts.map(project);
+    // Нормаль в мировых координатах
+    const e1 = subV(f.pts[1], f.pts[0]);
+    const e2 = subV(f.pts[2], f.pts[1]);
+    const nWorld = normV(crossV(e1, e2));
+
+    // Нормаль в пространстве камеры для Back-face culling
+    const ce1 = subV(proj[1].v3, proj[0].v3);
+    const ce2 = subV(proj[2].v3, proj[1].v3);
+    const nCam = crossV(ce1, ce2);
+    if (nCam[2] <= 0) continue;
+
+    const avgZ = proj.reduce((s, p) => s + p.z, 0) / proj.length;
+    const diff = Math.max(0, dotV(nWorld, lightDir));
+    const shade = 0.62 + 0.44 * diff;
+
+    renderList.push({
+      proj,
+      avgZ,
+      fill: shadeHex(f.color, shade),
+      tag: f.tag
+    });
+  }
+
+  renderList.sort((a, b) => b.avgZ - a.avgZ);
+
+  // Отрисовка полигонов
+  for (const item of renderList) {
+    ctx.beginPath();
+    ctx.moveTo(item.proj[0].x, item.proj[0].y);
+    for (let i = 1; i < item.proj.length; i++) {
+      ctx.lineTo(item.proj[i].x, item.proj[i].y);
+    }
+    ctx.closePath();
+    ctx.fillStyle = item.fill;
+    ctx.fill();
+    // Тонкая обводка того же цвета убирает микрощели между полигонами
+    ctx.strokeStyle = item.fill;
+    ctx.lineWidth = 0.6;
+    ctx.stroke();
+  }
+
+  // Проекция лица поверх передней части головы
+  let faceCenter3D = [0, 0, 0.63];
+  faceCenter3D = rotX(faceCenter3D, headTilt[0]);
+  faceCenter3D = rotY(faceCenter3D, headTilt[1]);
+  faceCenter3D = rotZ(faceCenter3D, headTilt[2]);
+  faceCenter3D = addV(faceCenter3D, headPos);
+
+  let fFwd = rotX([0,0,1], headTilt[0]); fFwd = rotY(fFwd, headTilt[1]); fFwd = rotY(fFwd, camYaw); fFwd = rotX(fFwd, camPitch);
+  let fRight = rotX([1,0,0], headTilt[0]); fRight = rotY(fRight, headTilt[1]); fRight = rotY(fRight, camYaw); fRight = rotX(fRight, camPitch);
+  let fUp = rotX([0,1,0], headTilt[0]); fUp = rotY(fUp, headTilt[1]); fUp = rotY(fUp, camYaw); fUp = rotX(fUp, camPitch);
+
+  const projFace = project(faceCenter3D);
+  drawRobloxFace(projFace, projFace.scale * 0.92, fFwd, fRight, fUp);
+
+  requestAnimationFrame(render);
+}
+requestAnimationFrame(render);
+
+// ================= КАТАЛОГ ПРЕДМЕТОВ И ИНТЕРФЕЙС =================
+const items = [
+  { id: 'face_classic', name: 'Классик улыбка', creator: 'Roblox', price: 'Free', type: 'body', icon: '😊', apply: () => avatarState.faceId = 'classic' },
+  { id: 'face_cheeks', name: 'Щеки', creator: 'Myltron', price: '⏣ 75', type: 'body', icon: '☺️', apply: () => avatarState.faceId = 'cheeks' },
+  { id: 'face_chill', name: 'Chill Face', creator: 'Roblox', price: 'Free', type: 'body', icon: '😏', apply: () => avatarState.faceId = 'chill' },
+  { id: 'face_man', name: 'Man Face', creator: 'Roblox', price: 'Free', type: 'body', icon: '😎', apply: () => avatarState.faceId = 'man' },
+
+  { id: 'skin_noob', name: 'Классический Нуб', creator: 'Roblox', price: 'Free', type: 'body', icon: '🟨', apply: () => {
+    avatarState.skinHead = '#f5cd30'; avatarState.skinArms = '#f5cd30';
+    avatarState.skinTorso = '#1769ff'; avatarState.skinLegs = '#4b974b';
+    avatarState.shirtId = 'noob'; avatarState.pantsId = 'noob';
+  }},
+  { id: 'skin_pale', name: 'Светлый тон кожи', creator: 'Roblox', price: 'Free', type: 'body', icon: '🏻', apply: () => {
+    avatarState.skinHead = '#f3d2c1'; avatarState.skinArms = '#f3d2c1';
+  }},
+  { id: 'skin_tan', name: 'Загорелый тон', creator: 'Roblox', price: 'Free', type: 'body', icon: '🏽', apply: () => {
+    avatarState.skinHead = '#d99b78'; avatarState.skinArms = '#d99b78';
+  }},
+
+  { id: 'cloth_hoodie', name: 'Черное худи', creator: 'AW SALON', price: '⏣ 65', type: 'clothing', icon: '🖤', apply: () => {
+    avatarState.skinTorso = '#18181b'; avatarState.shirtId = 'hoodie_black';
+  }},
+  { id: 'cloth_jacket', name: 'Синяя куртка', creator: 'Roblox', price: '⏣ 120', type: 'clothing', icon: '🧥', apply: () => {
+    avatarState.skinTorso = '#2563eb'; avatarState.shirtId = 'jacket_blue';
+  }},
+  { id: 'cloth_white_pants', name: 'Белые штаны', creator: 'Synween', price: '⏣ 55', type: 'clothing', icon: '👖', apply: () => {
+    avatarState.skinLegs = '#e5e7eb'; avatarState.pantsId = 'white';
+  }},
+  { id: 'cloth_dark_jeans', name: 'Темные джинсы', creator: 'Pixel Pro', price: '⏣ 65', type: 'clothing', icon: '👖', apply: () => {
+    avatarState.skinLegs = '#1f2937'; avatarState.pantsId = 'dark';
+  }},
+
+  { id: 'acc_ginger_hair', name: 'Рыжие длинные волосы', creator: 'Snoopsie Hair', price: '⏣ 65', type: 'accessories', icon: '🧡', apply: () => {
+    avatarState.hairId = avatarState.hairId === 'ginger_long' ? 'none' : 'ginger_long';
+  }},
+  { id: 'acc_black_hair', name: 'Черные прямые волосы', creator: 'Snoopsie Hair', price: '⏣ 65', type: 'accessories', icon: '🖤', apply: () => {
+    avatarState.hairId = avatarState.hairId === 'black_messy' ? 'none' : 'black_messy';
+  }},
+  { id: 'acc_blue_cap', name: 'Синяя кепка', creator: 'Valkenheim UGC', price: '⏣ 95', type: 'accessories', icon: '🧢', apply: () => {
+    avatarState.hatId = avatarState.hatId === 'blue_cap' ? 'none' : 'blue_cap';
+  }},
+  { id: 'acc_santa', name: 'Рождественская шапка', creator: 'Aurvex\'s UGCs', price: '⏣ 65', type: 'accessories', icon: '🎅', apply: () => {
+    avatarState.hatId = avatarState.hatId === 'santa' ? 'none' : 'santa';
+  }},
+
+  { id: 'anim_idle', name: 'Обычная стойка (Idle)', creator: 'Roblox', price: 'Free', type: 'animations', icon: '🧍', apply: () => {
+    avatarState.animMode = 'idle'; document.getElementById('animBtn').textContent = '🧍';
+  }},
+  { id: 'anim_walk', name: 'Анимация ходьбы R15', creator: 'Roblox', price: '⏣ 55', type: 'animations', icon: '🏃', apply: () => {
+    avatarState.animMode = 'walk'; document.getElementById('animBtn').textContent = '🏃';
+  }}
+];
+
+let currentMode = 'marketplace';
+let currentFilter = 'all';
+let searchQuery = '';
+
+function toggleSearch() {
+  const input = document.getElementById('searchInput');
+  input.classList.toggle('open');
+  if (input.classList.contains('open')) {
+    input.focus();
+  } else {
+    input.value = '';
+    searchQuery = '';
+    renderGrid();
+  }
+}
+
+function onSearch(val) {
+  searchQuery = val.trim().toLowerCase();
+  renderGrid();
+}
+
+function setMode(mode, btn) {
+  currentMode = mode;
+  document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('sectionTitle').textContent = mode === 'marketplace' ? 'Recommended For You' : 'Your Inventory';
+  renderGrid();
+}
+
+function filterItems(type, btn) {
+  currentFilter = type;
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  btn.classList.add('active');
+  renderGrid();
+}
+
+function renderGrid() {
+  const grid = document.getElementById('itemsGrid');
+  grid.innerHTML = '';
+
+  const filtered = items.filter(i => {
+    const matchTab = currentFilter === 'all' || i.type === currentFilter;
+    const matchSearch = !searchQuery || i.name.toLowerCase().includes(searchQuery) || i.creator.toLowerCase().includes(searchQuery);
+    return matchTab && matchSearch;
+  });
+
+  filtered.forEach(item => {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = `
+      <div class="thumb">${item.icon}</div>
+      <div class="item-name">${item.name}</div>
+      <div class="item-creator">${item.creator}</div>
+      <div class="item-price">${currentMode === 'marketplace' ? item.price : 'Owned'}</div>
+    `;
+    card.onclick = () => {
+      item.apply();
+      renderGrid();
+    };
+    grid.appendChild(card);
+  });
+}
+
+renderGrid();
+</script>
+</body>
+</html>
