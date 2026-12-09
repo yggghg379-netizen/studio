@@ -348,6 +348,13 @@
   .survey-option input{accent-color:#246bff}
   .engine-notice{display:grid;gap:14px;color:#aaa;font-size:13px;line-height:1.5}
   .engine-notice h3{color:#eee;font-size:16px}
+  .creation-choice-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .creation-choice{min-height:112px;padding:18px;background:#242424;border:1px solid #393939;border-radius:9px;color:#eee;text-align:left;cursor:pointer;transition:background .15s,border-color .15s}
+  .creation-choice:hover{background:#303030;border-color:#666}
+  .creation-choice strong{display:block;font-size:15px;margin-bottom:7px}
+  .creation-choice span{display:block;color:#999;font-size:12px;line-height:1.45}
+  .avatar-editor-frame{display:block;width:100%;height:min(76vh,760px);border:0;background:#191b1d}
+  @media(max-width:600px){.creation-choice-grid{grid-template-columns:1fr}.avatar-editor-frame{height:75vh}}
   @media(max-width:600px){.studio-modal-overlay{padding:10px}.studio-modal{max-height:calc(100vh - 20px)}.studio-modal-body{padding:16px}.edit-layout{grid-template-columns:1fr}.edit-cover-wrap{max-width:230px}.maturity-panel,.engine-row{align-items:flex-start;flex-direction:column}.main-content{padding:20px 16px}}
 </style>
 </head>
@@ -560,6 +567,45 @@
     function addNewExperience() {
       editingId = null;
       pendingImage = '';
+      const body = showModal('New Experience', `
+        <div class="creation-choice-grid">
+          <button type="button" class="creation-choice" id="customization-game">
+            <strong>Customization Game</strong>
+            <span>Create and manage game content.</span>
+          </button>
+          <button type="button" class="creation-choice" id="customization-avatar">
+            <strong>Customization Avatar</strong>
+            <span>Customize your character and appearance.</span>
+          </button>
+        </div>`);
+      body.querySelector('#customization-game').addEventListener('click', openGameCustomization);
+      body.querySelector('#customization-avatar').addEventListener('click', openAvatarCustomization);
+    }
+
+    function openGameCustomization() {
+      const body = showModal('Customization Game', `
+        <div class="creation-choice-grid">
+          <button type="button" class="creation-choice" id="create-game">
+            <strong>Create Game</strong>
+            <span>Start a new game experience.</span>
+          </button>
+          <button type="button" class="creation-choice" id="create-audio">
+            <strong>Create Audio</strong>
+            <span>Audio creation tools.</span>
+          </button>
+          <button type="button" class="creation-choice" id="create-models">
+            <strong>Create Models</strong>
+            <span>3D model creation tools.</span>
+          </button>
+        </div>`);
+      body.querySelector('#create-game').addEventListener('click', openCreateGameForm);
+      body.querySelector('#create-audio').addEventListener('click', () => showComingSoon('Create Audio'));
+      body.querySelector('#create-models').addEventListener('click', () => showComingSoon('Create Models'));
+    }
+
+    function openCreateGameForm() {
+      editingId = null;
+      pendingImage = '';
       const body = showModal('Create New Experience', `
         <form id="experience-form" class="experience-form">
           <label>Game name<input id="game-title" maxlength="60" required placeholder="Enter your game name"></label>
@@ -573,6 +619,25 @@
       bindImageUpload(body);
       body.querySelector('#cancel-create').addEventListener('click', closeModal);
       body.querySelector('#experience-form').addEventListener('submit', publishExperience);
+    }
+
+    function openAvatarCustomization() {
+      const body = showModal('Customization Avatar', `
+        <iframe class="avatar-editor-frame" src="./avatar-editor.html" title="PINKORI Avatar Editor" allow="fullscreen"></iframe>`, true);
+      const frame = body.querySelector('.avatar-editor-frame');
+      frame.addEventListener('error', () => {
+        body.innerHTML = '<p class="form-error">Avatar editor could not be loaded. Refresh the page and try again.</p>';
+      });
+    }
+
+    function showComingSoon(toolName) {
+      const body = showModal(toolName, `
+        <div class="engine-notice">
+          <h3>${escapeText(toolName)}</h3>
+          <p>This tool is not available yet.</p>
+          <div class="form-actions"><button type="button" class="secondary-button" id="close-coming-soon">Close</button></div>
+        </div>`);
+      body.querySelector('#close-coming-soon').addEventListener('click', closeModal);
     }
 
     function bindImageUpload(scope) {
