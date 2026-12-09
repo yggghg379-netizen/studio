@@ -353,7 +353,7 @@
   .creation-choice:hover{background:#303030;border-color:#666}
   .creation-choice strong{display:block;font-size:15px;margin-bottom:7px}
   .creation-choice span{display:block;color:#999;font-size:12px;line-height:1.45}
-  .avatar-editor-frame{display:block;width:100%;height:min(76vh,760px);border:0;background:#191b1d}
+
   @media(max-width:600px){.creation-choice-grid{grid-template-columns:1fr}.avatar-editor-frame{height:75vh}}
   @media(max-width:600px){.studio-modal-overlay{padding:10px}.studio-modal{max-height:calc(100vh - 20px)}.studio-modal-body{padding:16px}.edit-layout{grid-template-columns:1fr}.edit-cover-wrap{max-width:230px}.maturity-panel,.engine-row{align-items:flex-start;flex-direction:column}.main-content{padding:20px 16px}}
 </style>
@@ -623,11 +623,11 @@
 
     function openAvatarCustomization() {
       const body = showModal('Customization Avatar', `
-        <iframe class="avatar-editor-frame" src="./avatar-editor.html" title="PINKORI Avatar Editor" allow="fullscreen"></iframe>`, true);
-      const frame = body.querySelector('.avatar-editor-frame');
-      frame.addEventListener('error', () => {
-        body.innerHTML = '<p class="form-error">Avatar editor could not be loaded. Refresh the page and try again.</p>';
-      });
+        <div class="engine-notice" role="alert">
+          <p class="form-error">Customization Avatar is unavailable. The avatar editor is not supported yet.</p>
+          <div class="form-actions"><button type="button" class="secondary-button" id="close-avatar-error">Close</button></div>
+        </div>`);
+      body.querySelector('#close-avatar-error').addEventListener('click', closeModal);
     }
 
     function showComingSoon(toolName) {
