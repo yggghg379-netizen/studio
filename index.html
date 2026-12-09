@@ -302,7 +302,7 @@
     color: #777777;
     font-size: 14px;
   }
-</style>
+#pinkoriStudioBan{position:fixed;inset:0;z-index:2147483000;display:none;align-items:center;justify-content:center;padding:24px;background:#090a0d;color:#f2f3f6;font-family:Segoe UI,Tahoma,Arial,sans-serif}#pinkoriStudioBan .ban-card{width:min(560px,100%);padding:34px;background:#15181f;border:1px solid #303744;border-radius:16px;text-align:center}#pinkoriStudioBan h1{font-size:28px;margin:0 0 12px}#pinkoriStudioBan p{color:#aab1bd;line-height:1.6;margin:8px 0;overflow-wrap:anywhere}#pinkoriStudioBan .reason{margin-top:20px;padding:14px;background:#0e1117;border:1px solid #303744;border-radius:10px;text-align:left;color:#e4e7ed}</style>
 
 <style>
   .blue-button{background:#246bff;color:#fff;border:0;border-radius:7px;padding:10px 18px;font-size:13px;font-weight:700;cursor:pointer;transition:background .15s,transform .15s}
@@ -359,6 +359,7 @@
 </style>
 </head>
 <body>
+<div id="pinkoriStudioBan"><div class="ban-card"><div style="font-size:11px;letter-spacing:.16em;color:#e77b84;margin-bottom:12px">PINKORI ACCOUNT MODERATION</div><h1>Account Banned</h1><p>Your PINKORI account has been suspended and you cannot access PINKORI Studio.</p><div class="reason" id="pinkoriStudioBanReason"></div><p id="pinkoriStudioBanExpiry"></p></div></div>
 
   <!-- ЭКРАН ЗАГРУЗКИ PINKORISTUDIO -->
   <div id="loader-screen">
@@ -894,6 +895,14 @@
       renderGrids();
     }
 
+
+function showStudioBan(ban){
+ const screen=document.getElementById("pinkoriStudioBan");if(!screen)return;
+ document.getElementById("pinkoriStudioBanReason").textContent="Reason: "+(ban?.reason||"No reason provided.");
+ document.getElementById("pinkoriStudioBanExpiry").textContent=ban?.expiresAt?"Ban expires: "+new Date(ban.expiresAt).toLocaleString():"This ban has no expiration date.";
+ screen.style.display="flex";
+}
+
     async function initializeStudioAccount() {
       const params = new URLSearchParams(window.location.search);
       const code = params.get('discord_code');
@@ -911,9 +920,14 @@
         });
         const result = await response.json();
         if (!response.ok || !result.authenticated || !result.account || !result.accessToken) {
+          if(response.status===403 && result.code==="ACCOUNT_BANNED"){showStudioBan(result.ban);return false;}
           throw new Error(result.error || 'Discord sign-in could not be completed.');
         }
         accessToken = result.accessToken;
+        const moderationResponse=await fetch('https://pinkori-id.vercel.app/api/moderation/status',{headers:{Authorization:'Bearer '+accessToken},cache:'no-store'});
+        const moderation=await moderationResponse.json();
+        if(moderation.banned){showStudioBan(moderation.ban);return false;}
+        if(!moderationResponse.ok)throw new Error(moderation.error||'Could not verify account status.');
         initializationStage = 'Loading Studio projects from storage';
         const account = result.account;
         const username = account.username || account.discordUsername || 'Discord user';
