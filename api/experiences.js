@@ -46,6 +46,17 @@ module.exports = async function handler(req, res) {
     if (!sessionRaw) return send(res, 401, { error: "Your session has expired. Sign in again." });
     const session = JSON.parse(sessionRaw);
     if (!session.discordId) return send(res, 401, { error: "Invalid account session." });
+
+    // Enforce moderation server-side. Hiding the Studio UI alone is not an access control.
+    const banRaw = await redis(["GET", "pinkori:moderation:ban:" + session.discordId]);
+    if (banRaw) {
+      let ban;
+      try { ban = JSON.parse(banRaw); } catch (_) { return send(res, 503, { error: "Could not verify account moderation status." }); }
+      if (ban && (!ban.expiresAt || Date.parse(ban.expiresAt) > Date.now())) {
+        return send(res, 403, { code: "ACCOUNT_BANNED", error: "This account is banned from PINKORI Studio.", ban });
+      }
+    }
+
     const key = "pinkori:studio:experiences:" + session.discordId;
     const publicKey = "pinkori:studio:public-experiences";
     const accountRaw = await redis(["GET", "pinkori:account:discord:" + session.discordId]);
