@@ -356,48 +356,6 @@
 
   @media(max-width:600px){.creation-choice-grid{grid-template-columns:1fr}.avatar-editor-frame{height:75vh}}
   @media(max-width:600px){.studio-modal-overlay{padding:10px}.studio-modal{max-height:calc(100vh - 20px)}.studio-modal-body{padding:16px}.edit-layout{grid-template-columns:1fr}.edit-cover-wrap{max-width:230px}.maturity-panel,.engine-row{align-items:flex-start;flex-direction:column}.main-content{padding:20px 16px}}
-
-  @media (max-width: 600px) {
-    html, body { width:100%; height:100%; height:100dvh; overflow:hidden; }
-    #studio-app { height:100%; height:100dvh; min-height:0; flex-direction:column; }
-    .sidebar {
-      width:100%; flex:0 0 auto; min-width:0;
-      display:grid; grid-template-columns:minmax(0,1fr) auto;
-      grid-template-areas:"brand profile" "create create" "home experiences archive";
-      gap:8px; padding:12px 12px calc(10px + env(safe-area-inset-top));
-      border-right:0; border-bottom:1px solid #2b2b2b;
-    }
-    .brand-header { grid-area:brand; min-width:0; padding:4px 2px; gap:8px; font-size:14px; }
-    .account-status { font-size:9px; }
-    .user-profile { grid-area:profile; min-width:0; max-width:46vw; margin:0; padding:4px 0; gap:7px; }
-    .avatar { width:26px; height:26px; }
-    .profile-name { max-width:34vw; font-size:12px; }
-    .btn-new { grid-area:create; width:100%; justify-content:center; margin:0; min-height:42px; }
-    .nav-item { margin:0; min-width:0; padding:10px 6px; justify-content:center; gap:6px; font-size:12px; border-radius:8px; }
-    .nav-item[data-tab="home"] { grid-area:home; }
-    .nav-item[data-tab="experiences"] { grid-area:experiences; }
-    .nav-item[data-tab="archive"] { grid-area:archive; }
-    .nav-dot { width:6px; height:6px; flex:0 0 6px; }
-    .main-content { flex:1 1 auto; min-height:0; width:100%; overflow-y:auto; overscroll-behavior:contain; padding:20px 14px calc(24px + env(safe-area-inset-bottom)); }
-    .welcome-title { display:block; font-size:21px; line-height:1.25; margin-bottom:20px; }
-    .welcome-name { margin-left:3px; overflow-wrap:anywhere; }
-    .section-header { margin-bottom:12px; }
-    .section-header h3 { font-size:15px; }
-    .cards-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-bottom:22px; }
-    .empty-state { padding:28px 16px; font-size:13px; }
-    .studio-modal-overlay { padding:10px; }
-    .studio-modal { width:min(100%,560px); max-height:calc(100dvh - 20px); overflow:auto; }
-    .studio-modal-body { padding:14px; }
-    .edit-layout { grid-template-columns:1fr; }
-    .edit-cover-wrap { max-width:220px; }
-    .maturity-panel,.engine-row { align-items:flex-start; flex-direction:column; }
-  }
-  @media (max-width: 360px) {
-    .brand-header { font-size:12px; }
-    .cards-grid { grid-template-columns:1fr; }
-    .nav-item { font-size:11px; }
-  }
-
 </style>
 </head>
 <body>
@@ -977,41 +935,12 @@ function showStudioBan(ban,verificationFailed){
  document.body.style.overflow="hidden";
 }
 
-    function showRegistrationUnavailable(status) {
-      const detail = document.getElementById('init-error');
-      if (!detail) return;
-      detail.style.display = 'block';
-      detail.textContent = status
-        ? 'The registration service is unavailable (HTTP ' + status + '). Please try again later.'
-        : 'The registration service is unavailable. Please try again later.';
-      const progress = document.querySelector('.progress-container');
-      if (progress) progress.style.display = 'none';
-      const logo = document.querySelector('.logo-text');
-      if (logo) logo.textContent = 'PINKORI STUDIO';
-    }
-
     async function initializeStudioAccount() {
       const params = new URLSearchParams(window.location.search);
       const code = params.get('discord_code');
       initializationStage = 'Discord sign-in handoff';
       if (!code) {
-        try {
-          const authorizeResponse = await fetch('https://pinkori-id.vercel.app/api/discord/authorize?client=studio&format=json', {
-            method: 'GET', cache: 'no-store', headers: { 'Accept': 'application/json' }
-          });
-          if (authorizeResponse.status === 403 || authorizeResponse.status === 404) {
-            showRegistrationUnavailable(authorizeResponse.status);
-            return false;
-          }
-          const authorizeResult = await authorizeResponse.json().catch(() => ({}));
-          if (!authorizeResponse.ok || !authorizeResult.authorizeUrl) {
-            throw new Error(authorizeResult.error || 'Unable to start Discord registration.');
-          }
-          window.location.assign(authorizeResult.authorizeUrl);
-        } catch (error) {
-          console.error('PINKORI Studio registration authorization failed:', error);
-          showRegistrationUnavailable(error.status || 0);
-        }
+        window.location.replace('https://pinkori-id.vercel.app/api/discord/authorize?client=studio');
         return false;
       }
       window.history.replaceState({}, document.title, window.location.pathname);
@@ -1021,13 +950,9 @@ function showStudioBan(ban,verificationFailed){
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ code })
         });
-        const result = await response.json().catch(() => ({}));
+        const result = await response.json();
         if (!response.ok || !result.authenticated || !result.account || !result.accessToken) {
           if(response.status===403 && result.code==="ACCOUNT_BANNED"){showStudioBan(result.ban);return false;}
-          if (response.status === 403 || response.status === 404) {
-            showRegistrationUnavailable(response.status);
-            return false;
-          }
           throw new Error(result.error || 'Discord sign-in could not be completed.');
         }
         accessToken = result.accessToken;
