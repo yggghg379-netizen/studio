@@ -956,7 +956,17 @@ async function retryStudioModeration(){
   studioModerationBlocked=false;
   const screen=document.getElementById("pinkoriStudioBan");if(screen)screen.style.display="none";
   document.body.style.overflow="";
-  window.location.reload();
+  if(studioModerationTimer)clearInterval(studioModerationTimer);
+  studioModerationTimer=setInterval(async()=>{
+   if(!accessToken||studioModerationBlocked)return;
+   try{
+    const check=await fetch("https://pinkori-id.vercel.app/api/moderation/status",{method:"GET",cache:"no-store",headers:{Authorization:"Bearer "+accessToken}});
+    const state=await check.json().catch(()=>({}));
+    if(!check.ok){showStudioBan(null,true);return;}
+    if(state.banned)showStudioBan(state.ban,false);
+   }catch(_){showStudioBan(null,true);}
+  },15000);
+  await loadExperiences();
  }catch(_){showStudioBan(null,true);}
 }
 document.getElementById("pinkoriStudioBanRetry")?.addEventListener("click",retryStudioModeration);
