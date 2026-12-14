@@ -29,19 +29,17 @@ module.exports = async function handler(req, res) {
     }
     if (!Array.isArray(experiences)) experiences = [];
     experiences = experiences.filter(item => item && item.visibility !== "private");
-    for (const item of experiences) {
+    await Promise.all(experiences.map(async item => {
       const currentName = typeof item.developer === "string" ? item.developer.trim() : "";
-      if (!currentName || ["Discord user", "PINKORI Creator"].includes(currentName)) {
-        if (item.ownerId) {
+      if ((!currentName || ["Discord user", "PINKORI Creator"].includes(currentName)) && item.ownerId) {
+        try {
           const accountRaw = await redis(["GET", "pinkori:account:discord:" + item.ownerId]);
           if (accountRaw) {
-            try {
-              const account = JSON.parse(accountRaw) || {};
-              item.developer = String(account.username || account.displayName || account.name || account.discordUsername || "PINKORI Creator").trim().slice(0, 60);
-            } catch (_) {
-              item.developer = "PINKORI Creator";
-            }
+            const account = JSON.parse(accountRaw) || {};
+            item.developer = String(account.username || account.displayName || account.name || account.discordUsername || "PINKORI Creator").trim().slice(0, 60);
           }
+        } catch (_) {
+          // Creator metadata is optional; it must not take the entire catalog offline.
         }
       }
       item.genre = typeof item.genre === "string" ? item.genre : "";
@@ -49,18 +47,24 @@ module.exports = async function handler(req, res) {
       if (typeof item.id === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(item.id)) {
         const prefix = "pinkori:game-stats:" + item.id;
         const cutoff = Date.now() - 90000;
-        await redis(["ZREMRANGEBYSCORE", prefix + ":active", "-inf", String(cutoff)]);
-        const counts = await Promise.all([
-          redis(["ZCARD", prefix + ":active"]),
-          redis(["GET", prefix + ":visits"])
-        ]);
-        item.active = String(Number(counts[0]) || 0);
-        item.visits = String(Number(counts[1]) || 0);
+        try {
+          const counts = await Promise.all([
+            redis(["ZREMRANGEBYSCORE", prefix + ":active", "-inf", String(cutoff)]),
+            redis(["ZCARD", prefix + ":active"]),
+            redis(["GET", prefix + ":visits"])
+          ]);
+          item.active = String(Number(counts[1]) || 0);
+          item.visits = String(Number(counts[2]) || 0);
+        } catch (_) {
+          // Live statistics are optional; preserve the published game when stats are unavailable.
+          item.active = "0";
+          item.visits = "0";
+        }
       } else {
         item.active = "0";
         item.visits = "0";
       }
-    }
+    }));
     return res.status(200).json({ ok: true, experiences });
   } catch (error) {
     console.error("PINKORI public catalog error:", error);
