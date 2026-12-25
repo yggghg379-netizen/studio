@@ -517,7 +517,11 @@
         body: body ? JSON.stringify(body) : undefined
       })).then(async response => {
         const result = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(result.error || 'Request failed.');
+        if (!response.ok) {
+          if (result.code === 'ACCOUNT_DELETED') showStudioDeletedAccount();
+          if (result.code === 'ACCOUNT_BANNED') showStudioBan(result.ban, false);
+          throw new Error(result.error || 'Request failed.');
+        }
         return result;
       });
     }
