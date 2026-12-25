@@ -476,6 +476,57 @@
     let accessToken = '';
     let studioModerationBlocked = false;
     let studioModerationTimer = null;
+    const STUDIO_SESSION_KEY = 'pinkori.studio.session.v1';
+    function saveStudioSession(token, account) {
+      try {
+        localStorage.setItem(STUDIO_SESSION_KEY, JSON.stringify({
+          accessToken: token,
+          account: account || null,
+          savedAt: Date.now()
+        }));
+      } catch (error) {
+        console.warn('[PINKORI Studio] Could not persist sign-in session:', error);
+      }
+    }
+    function readStudioSession() {
+      try {
+        const raw = localStorage.getItem(STUDIO_SESSION_KEY);
+        if (!raw) return null;
+        const session = JSON.parse(raw);
+        if (!session || typeof session.accessToken !== 'string' || !session.accessToken) {
+          localStorage.removeItem(STUDIO_SESSION_KEY);
+          return null;
+        }
+        return session;
+      } catch (_) {
+        try { localStorage.removeItem(STUDIO_SESSION_KEY); } catch (_) {}
+        return null;
+      }
+    }
+    function clearStudioSession() {
+      try { localStorage.removeItem(STUDIO_SESSION_KEY); } catch (_) {}
+      accessToken = '';
+    }
+    function applyStudioAccount(account) {
+      if (!account) return;
+      const username = account.username || account.discordUsername || 'Discord user';
+      currentAccountName = username || ('Creator ' + String(account.discordId || '').slice(-6));
+      const name = document.getElementById('discord-username');
+      const welcome = document.getElementById('welcome-username');
+      if (name) name.textContent = username;
+      if (welcome) welcome.textContent = username;
+      const avatar = document.getElementById('discord-avatar');
+      if (avatar) {
+        avatar.onerror = () => {
+          avatar.onerror = null;
+          avatar.src = 'https://cdn.discordapp.com/embed/avatars/0.png';
+        };
+        avatar.src = account.avatar && account.discordId
+          ? 'https://cdn.discordapp.com/avatars/' + encodeURIComponent(account.discordId) + '/' + encodeURIComponent(account.avatar) + '.png?size=64'
+          : 'https://cdn.discordapp.com/embed/avatars/0.png';
+      }
+    }
+
     let experiences = [];
     let editingId = null;
     let pendingImage = '';
@@ -1022,13 +1073,14 @@ async function retryStudioModeration(){
  }catch(_){showStudioBan(null,true);}
 }
 document.getElementById("pinkoriStudioBanRetry")?.addEventListener("click",retryStudioModeration);
-document.getElementById("pinkoriStudioBanLogout")?.addEventListener("click",()=>{accessToken="";window.location.href="https://pinkori.vercel.app/";});
+document.getElementById("pinkoriStudioBanLogout")?.addEventListener("click",()=>{clearStudioSession();
+window.location.href="https://pinkori.vercel.app/";});
 
 
     function showStudioDeletedAccount() {
       studioModerationBlocked = true;
       if (studioModerationTimer) { clearInterval(studioModerationTimer); studioModerationTimer = null; }
-      accessToken = '';
+      clearStudioSession();
       const banScreen = document.getElementById('pinkoriStudioBan');
       if (banScreen) banScreen.style.display = 'none';
       const panel = document.getElementById('studio-auth-fallback');
@@ -1060,86 +1112,121 @@ document.getElementById("pinkoriStudioBanLogout")?.addEventListener("click",()=>
       finally { clearTimeout(timer); }
     }
 
+
     async function initializeStudioAccount() {
       const params = new URLSearchParams(window.location.search);
       const code = params.get('discord_code');
-      initializationStage = 'Discord sign-in handoff';
-      if (!code) {
-        showStudioAuthFallback();
-        return false;
-      }
-      window.history.replaceState({}, document.title, window.location.pathname);
+      initializationStage = code ? 'Discord sign-in handoff' : 'Restoring saved Studio session';
+      let account = null;
+      let restoredSession = false;
+
       try {
-        const response = await studioFetch('https://pinkori-id.vercel.app/api/discord/redeem', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ code })
-        });
-        const result = await response.json();
-        if (!response.ok || !result.authenticated || !result.account || !result.accessToken) {
-          if(response.status===403 && result.code==="ACCOUNT_BANNED"){showStudioBan(result.ban);return false;}
-          if(response.status===403 && result.code==="ACCOUNT_DELETED"){showStudioDeletedAccount();return false;}
-          throw new Error(result.error || 'Discord sign-in could not be completed.');
-        }
-        accessToken = result.accessToken;
-        async function refreshStudioDiscordProfile(){
-          if(!accessToken)return;
-          try{
-            const response=await fetch('https://pinkori-id.vercel.app/api/discord/profile-refresh',{
-              method:'POST',headers:{Authorization:'Bearer '+accessToken,'Content-Type':'application/json'},body:'{}',cache:'no-store'
-            });
-            const data=await response.json().catch(()=>({}));
-            if(!response.ok)return;
-            if(data.account){
-              const fresh=data.account;
-              currentAccountName=fresh.username||fresh.discordUsername||currentAccountName;
-              const name=document.getElementById('discord-username');
-              const welcome=document.getElementById('welcome-username');
-              if(name)name.textContent=currentAccountName;
-              if(welcome)welcome.textContent=currentAccountName;
-              const avatarNode=document.getElementById('discord-avatar');
-              if(avatarNode){
-                avatarNode.src=fresh.avatar
-                  ? 'https://cdn.discordapp.com/avatars/'+encodeURIComponent(fresh.discordId)+'/'+encodeURIComponent(fresh.avatar)+'.png?size=64'
-                  : 'https://cdn.discordapp.com/embed/avatars/0.png';
-              }
+        if (code) {
+          window.history.replaceState({}, document.title, window.location.pathname);
+          const response = await studioFetch('https://pinkori-id.vercel.app/api/discord/redeem', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ code })
+          });
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok || !result.authenticated || !result.account || !result.accessToken) {
+            if (response.status === 403 && result.code === 'ACCOUNT_BANNED') {
+              showStudioBan(result.ban, false);
+              return false;
             }
-          }catch(error){console.warn('[PINKORI Studio profile sync]',error);}
+            if (response.status === 403 && result.code === 'ACCOUNT_DELETED') {
+              showStudioDeletedAccount();
+              return false;
+            }
+            throw new Error(result.error || 'Discord sign-in could not be completed.');
+          }
+          accessToken = result.accessToken;
+          account = result.account;
+        } else {
+          const savedSession = readStudioSession();
+          if (!savedSession) {
+            showStudioAuthFallback();
+            return false;
+          }
+          accessToken = savedSession.accessToken;
+          account = savedSession.account || null;
+          restoredSession = true;
         }
-        refreshStudioDiscordProfile();
-        setInterval(refreshStudioDiscordProfile,300000);
-        const moderationResponse=await studioFetch('https://pinkori-id.vercel.app/api/moderation/status',{headers:{Authorization:'Bearer '+accessToken},cache:'no-store'});
-        const moderation=await moderationResponse.json().catch(()=>({}));
-        if(!moderationResponse.ok){
-          if(moderation.code==='ACCOUNT_DELETED'){showStudioDeletedAccount();return false;}
-          throw new Error(moderation.error||'Не удалось проверить статус аккаунта.');
+
+        const moderationResponse = await studioFetch('https://pinkori-id.vercel.app/api/moderation/status', {
+          method: 'GET',
+          cache: 'no-store',
+          headers: { 'Authorization': 'Bearer ' + accessToken }
+        });
+        const moderation = await moderationResponse.json().catch(() => ({}));
+        if (!moderationResponse.ok) {
+          if (moderation.code === 'ACCOUNT_DELETED') {
+            showStudioDeletedAccount();
+            return false;
+          }
+          if (moderation.code === 'ACCOUNT_BANNED' || moderation.banned) {
+            showStudioBan(moderation.ban, false);
+            return false;
+          }
+          if (moderationResponse.status === 401 || moderationResponse.status === 403) {
+            clearStudioSession();
+            showStudioAuthFallback('Сессия завершилась. Войди в аккаунт ещё раз.');
+            return false;
+          }
+          throw new Error(moderation.error || 'Не удалось проверить статус аккаунта.');
         }
-        if(moderation.banned){showStudioBan(moderation.ban,false);return false;}
+        if (moderation.banned) {
+          showStudioBan(moderation.ban, false);
+          return false;
+        }
+
+        // Refresh the Discord profile when possible; cached profile data keeps the UI usable offline.
+        try {
+          const profileResponse = await studioFetch('https://pinkori-id.vercel.app/api/discord/profile-refresh', {
+            method: 'POST',
+            headers: { 'Authorization': 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
+            body: '{}',
+            cache: 'no-store'
+          });
+          const profileData = await profileResponse.json().catch(() => ({}));
+          if (profileResponse.ok && profileData.account) account = profileData.account;
+          else if (restoredSession && (profileResponse.status === 401 || profileResponse.status === 403)) {
+            clearStudioSession();
+            showStudioAuthFallback('Сессия завершилась. Войди в аккаунт ещё раз.');
+            return false;
+          }
+        } catch (profileError) {
+          console.warn('[PINKORI Studio] Profile refresh unavailable; using saved profile.', profileError);
+        }
+
+        if (!account) throw new Error('Не удалось восстановить данные аккаунта. Войди ещё раз.');
+        applyStudioAccount(account);
+        saveStudioSession(accessToken, account);
         studioModerationBlocked = false;
-        if(studioModerationTimer)clearInterval(studioModerationTimer);
-        studioModerationTimer=setInterval(async()=>{
+
+        if (studioModerationTimer) clearInterval(studioModerationTimer);
+        studioModerationTimer = setInterval(async () => {
+          if (!accessToken || studioModerationBlocked) return;
           try {
-            const check=await studioFetch('https://pinkori-id.vercel.app/api/moderation/status',{headers:{Authorization:'Bearer '+accessToken},cache:'no-store'});
-            const state=await check.json().catch(()=>({}));
-            if(!check.ok){
-              if(state.code==='ACCOUNT_DELETED')showStudioDeletedAccount();
-              else showStudioBan(null,true);
+            const check = await studioFetch('https://pinkori-id.vercel.app/api/moderation/status', {
+              method: 'GET',
+              cache: 'no-store',
+              headers: { 'Authorization': 'Bearer ' + accessToken }
+            });
+            const state = await check.json().catch(() => ({}));
+            if (!check.ok) {
+              if (state.code === 'ACCOUNT_DELETED') showStudioDeletedAccount();
+              else if (state.code === 'ACCOUNT_BANNED' || state.banned) showStudioBan(state.ban, false);
+              else showStudioBan(null, true);
               return;
             }
-            if(state.banned)showStudioBan(state.ban,false);
-          } catch (_) { showStudioBan(null,true); }
-        },15000);
+            if (state.banned) showStudioBan(state.ban, false);
+          } catch (_) {
+            showStudioBan(null, true);
+          }
+        }, 15000);
+
         initializationStage = 'Loading Studio projects from storage';
-        const account = result.account;
-        const username = account.username || account.discordUsername || 'Discord user';
-        currentAccountName = username || account.discordUsername || ('Creator ' + String(account.discordId || '').slice(-6));
-        document.getElementById('discord-username').textContent = username;
-        document.getElementById('welcome-username').textContent = username;
-        const avatar = document.getElementById('discord-avatar');
-        avatar.src = account.avatar
-          ? 'https://cdn.discordapp.com/avatars/' + encodeURIComponent(account.discordId) + '/' + encodeURIComponent(account.avatar) + '.png?size=64'
-          : 'https://cdn.discordapp.com/embed/avatars/0.png';
-        avatar.onerror = () => { avatar.onerror = null; avatar.src = 'https://cdn.discordapp.com/embed/avatars/0.png'; };
         await loadExperiences();
         return true;
       } catch (error) {
