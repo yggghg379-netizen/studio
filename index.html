@@ -980,7 +980,11 @@ async function retryStudioModeration(){
  try{
   const response=await fetch("https://pinkori-id.vercel.app/api/moderation/status",{method:"GET",cache:"no-store",headers:{Authorization:"Bearer "+accessToken}});
   const result=await response.json().catch(()=>({}));
-  if(!response.ok){showStudioBan(null,true);return;}
+  if(!response.ok){
+   if(result.code==="ACCOUNT_DELETED")showStudioDeletedAccount();
+   else showStudioBan(null,true);
+   return;
+  }
   if(result.banned){showStudioBan(result.ban,false);return;}
   studioModerationBlocked=false;
   const screen=document.getElementById("pinkoriStudioBan");if(screen)screen.style.display="none";
@@ -1002,7 +1006,11 @@ async function retryStudioModeration(){
    try{
     const check=await fetch("https://pinkori-id.vercel.app/api/moderation/status",{method:"GET",cache:"no-store",headers:{Authorization:"Bearer "+accessToken}});
     const state=await check.json().catch(()=>({}));
-    if(!check.ok){showStudioBan(null,true);return;}
+    if(!check.ok){
+     if(state.code==="ACCOUNT_DELETED")showStudioDeletedAccount();
+     else showStudioBan(null,true);
+     return;
+    }
     if(state.banned)showStudioBan(state.ban,false);
    }catch(_){showStudioBan(null,true);}
   },15000);
