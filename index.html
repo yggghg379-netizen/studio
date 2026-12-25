@@ -996,6 +996,32 @@ document.getElementById("pinkoriStudioBanLogout")?.addEventListener("click",()=>
           throw new Error(result.error || 'Discord sign-in could not be completed.');
         }
         accessToken = result.accessToken;
+        async function refreshStudioDiscordProfile(){
+          if(!accessToken)return;
+          try{
+            const response=await fetch('https://pinkori-id.vercel.app/api/discord/profile-refresh',{
+              method:'POST',headers:{Authorization:'Bearer '+accessToken,'Content-Type':'application/json'},body:'{}',cache:'no-store'
+            });
+            const data=await response.json().catch(()=>({}));
+            if(!response.ok)return;
+            if(data.account){
+              const fresh=data.account;
+              currentAccountName=fresh.username||fresh.discordUsername||currentAccountName;
+              const name=document.getElementById('discord-username');
+              const welcome=document.getElementById('welcome-username');
+              if(name)name.textContent=currentAccountName;
+              if(welcome)welcome.textContent=currentAccountName;
+              const avatarNode=document.getElementById('discord-avatar');
+              if(avatarNode){
+                avatarNode.src=fresh.avatar
+                  ? 'https://cdn.discordapp.com/avatars/'+encodeURIComponent(fresh.discordId)+'/'+encodeURIComponent(fresh.avatar)+'.png?size=64'
+                  : 'https://cdn.discordapp.com/embed/avatars/0.png';
+              }
+            }
+          }catch(error){console.warn('[PINKORI Studio profile sync]',error);}
+        }
+        refreshStudioDiscordProfile();
+        setInterval(refreshStudioDiscordProfile,300000);
         const moderationResponse=await fetch('https://pinkori-id.vercel.app/api/moderation/status',{headers:{Authorization:'Bearer '+accessToken},cache:'no-store'});
         const moderation=await moderationResponse.json().catch(()=>({}));
         if(!moderationResponse.ok){showStudioBan(null,true);return false;}
