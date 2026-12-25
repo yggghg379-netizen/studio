@@ -487,7 +487,7 @@
       if (!accessToken) throw new Error('Studio session is not authenticated.');
       let response, result;
       try {
-        response = await fetch('https://pinkori-id.vercel.app/api/moderation/status', {
+        response = await studioFetch('https://pinkori-id.vercel.app/api/moderation/status', {
           method: 'GET', cache: 'no-store', headers: { 'Authorization': 'Bearer ' + accessToken }
         });
         result = await response.json().catch(() => ({}));
@@ -510,7 +510,7 @@
     }
 
     function apiRequest(method, body) {
-      return ensureStudioModeration().then(() => fetch(API_URL, {
+      return ensureStudioModeration().then(() => studioFetch(API_URL, {
         method,
         headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + accessToken },
         body: body ? JSON.stringify(body) : undefined
