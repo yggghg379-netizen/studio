@@ -383,8 +383,8 @@
     <h1>PINKORI Studio</h1>
     <p id="studio-auth-fallback-message">Не удалось запустить Studio. Войди в аккаунт PINKORI или подключи Discord.</p>
     <div class="auth-actions">
-      <a class="auth-signin" href="https://pinkori-id.vercel.app/api/discord/authorize?client=studio">Войти в аккаунт</a>
-      <a class="auth-discord" href="https://pinkori-id.vercel.app/api/discord/authorize?client=studio">Link Discord</a>
+      <a class="auth-signin" href="https://pinkori-id.vercel.app/api/discord/authorize?client=web-studio">Войти в аккаунт</a>
+      <a class="auth-discord" href="https://pinkori-id.vercel.app/api/discord/authorize?client=web-studio">Link Discord</a>
     </div>
     <div class="auth-note">После входа вернись в Studio.</div>
   </div>
@@ -498,7 +498,8 @@
       }
       if (!response.ok) {
         studioModerationBlocked = true;
-        showStudioBan(null, true);
+        if (result.code === 'ACCOUNT_DELETED') showStudioDeletedAccount();
+        else showStudioBan(null, true);
         throw new Error(result.error || 'Unable to verify account status. Studio access is paused.');
       }
       if (result.banned) {
@@ -956,12 +957,6 @@
 function showStudioBan(ban,verificationFailed){
  studioModerationBlocked = true;
  if(studioModerationTimer){clearInterval(studioModerationTimer);studioModerationTimer=null;}
- if(ban&&ban.duration==="permanent"){
-  const avatar=document.getElementById("discord-avatar");
-  const name=document.getElementById("discord-username");
-  if(avatar){avatar.src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='32' fill='%23777'/%3E%3Ccircle cx='32' cy='23' r='11' fill='%23eee'/%3E%3Cpath d='M10 58c2-13 10-20 22-20s20 7 22 20' fill='%23eee'/%3E%3C/svg%3E";avatar.style.background="";avatar.style.padding="";avatar.style.objectFit="cover";avatar.alt="Account deleted";avatar.dataset.accountDeleted="1";}
-  if(name)name.textContent="Account deleted";
- }
  const screen=document.getElementById("pinkoriStudioBan");if(!screen)return;
  const get=id=>document.getElementById(id);
  get("pinkoriStudioBanUsername").textContent=ban?.username||currentAccountName||"Your account";
@@ -1019,6 +1014,11 @@ document.getElementById("pinkoriStudioBanLogout")?.addEventListener("click",()=>
 
 
     function showStudioDeletedAccount() {
+      studioModerationBlocked = true;
+      if (studioModerationTimer) { clearInterval(studioModerationTimer); studioModerationTimer = null; }
+      accessToken = '';
+      const banScreen = document.getElementById('pinkoriStudioBan');
+      if (banScreen) banScreen.style.display = 'none';
       const panel = document.getElementById('studio-auth-fallback');
       const detail = document.getElementById('studio-auth-fallback-message');
       const actions = panel && panel.querySelector('.auth-actions');
@@ -1098,16 +1098,23 @@ document.getElementById("pinkoriStudioBanLogout")?.addEventListener("click",()=>
         setInterval(refreshStudioDiscordProfile,300000);
         const moderationResponse=await studioFetch('https://pinkori-id.vercel.app/api/moderation/status',{headers:{Authorization:'Bearer '+accessToken},cache:'no-store'});
         const moderation=await moderationResponse.json().catch(()=>({}));
-        if(!moderationResponse.ok){throw new Error('Не удалось проверить статус аккаунта.');}
-        if(moderation.banned){showStudioBan(moderation.ban);return false;}
+        if(!moderationResponse.ok){
+          if(moderation.code==='ACCOUNT_DELETED'){showStudioDeletedAccount();return false;}
+          throw new Error(moderation.error||'Не удалось проверить статус аккаунта.');
+        }
+        if(moderation.banned){showStudioBan(moderation.ban,false);return false;}
         studioModerationBlocked = false;
         if(studioModerationTimer)clearInterval(studioModerationTimer);
         studioModerationTimer=setInterval(async()=>{
           try {
             const check=await studioFetch('https://pinkori-id.vercel.app/api/moderation/status',{headers:{Authorization:'Bearer '+accessToken},cache:'no-store'});
             const state=await check.json().catch(()=>({}));
-            if(!check.ok){showStudioBan(null,true);return;}
-            if(state.banned)showStudioBan(state.ban);
+            if(!check.ok){
+              if(state.code==='ACCOUNT_DELETED')showStudioDeletedAccount();
+              else showStudioBan(null,true);
+              return;
+            }
+            if(state.banned)showStudioBan(state.ban,false);
           } catch (_) { showStudioBan(null,true); }
         },15000);
         initializationStage = 'Loading Studio projects from storage';
