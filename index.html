@@ -1018,6 +1018,19 @@ document.getElementById("pinkoriStudioBanRetry")?.addEventListener("click",retry
 document.getElementById("pinkoriStudioBanLogout")?.addEventListener("click",()=>{accessToken="";window.location.href="https://pinkori.vercel.app/";});
 
 
+    function showStudioDeletedAccount() {
+      const panel = document.getElementById('studio-auth-fallback');
+      const detail = document.getElementById('studio-auth-fallback-message');
+      const actions = panel && panel.querySelector('.auth-actions');
+      const note = panel && panel.querySelector('.auth-note');
+      if (detail) detail.textContent = 'Аккаунт удалён. Этот аккаунт PINKORI был удалён и не может использоваться для входа в Studio.';
+      if (actions) actions.style.display = 'none';
+      if (note) note.textContent = 'Если удаление произошло по ошибке, обратись в поддержку PINKORI.';
+      if (panel) panel.style.display = 'flex';
+      if (loader) loader.style.display = 'none';
+      if (app) app.classList.remove('visible');
+    }
+
     function showStudioAuthFallback(message) {
       const panel = document.getElementById('studio-auth-fallback');
       const detail = document.getElementById('studio-auth-fallback-message');
@@ -1053,6 +1066,7 @@ document.getElementById("pinkoriStudioBanLogout")?.addEventListener("click",()=>
         const result = await response.json();
         if (!response.ok || !result.authenticated || !result.account || !result.accessToken) {
           if(response.status===403 && result.code==="ACCOUNT_BANNED"){showStudioBan(result.ban);return false;}
+          if(response.status===403 && result.code==="ACCOUNT_DELETED"){showStudioDeletedAccount();return false;}
           throw new Error(result.error || 'Discord sign-in could not be completed.');
         }
         accessToken = result.accessToken;
@@ -1120,7 +1134,7 @@ document.getElementById("pinkoriStudioBanLogout")?.addEventListener("click",()=>
     async function startStudio() {
       const authenticated = await initializeStudioAccount();
       if (!authenticated) {
-        if (!studioModerationBlocked && !document.getElementById('studio-auth-fallback')?.style.display) showStudioAuthFallback();
+        if (!studioModerationBlocked && document.getElementById('studio-auth-fallback')?.style.display !== 'flex') showStudioAuthFallback();
         return;
       }
       const steps = [25, 55, 85, 100];
