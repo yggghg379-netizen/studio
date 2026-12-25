@@ -934,7 +934,7 @@ function showStudioBan(ban,verificationFailed){
  if(ban&&ban.duration==="permanent"){
   const avatar=document.getElementById("discord-avatar");
   const name=document.getElementById("discord-username");
-  if(avatar){avatar.removeAttribute("src");avatar.style.background="#777";avatar.style.padding="12px";avatar.style.objectFit="contain";avatar.alt="Account deleted";avatar.dataset.accountDeleted="1";}
+  if(avatar){avatar.src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='32' fill='%23777'/%3E%3Ccircle cx='32' cy='23' r='11' fill='%23eee'/%3E%3Cpath d='M10 58c2-13 10-20 22-20s20 7 22 20' fill='%23eee'/%3E%3C/svg%3E";avatar.style.background="";avatar.style.padding="";avatar.style.objectFit="cover";avatar.alt="Account deleted";avatar.dataset.accountDeleted="1";}
   if(name)name.textContent="Account deleted";
  }
  const screen=document.getElementById("pinkoriStudioBan");if(!screen)return;
