@@ -965,6 +965,17 @@ async function retryStudioModeration(){
   studioModerationBlocked=false;
   const screen=document.getElementById("pinkoriStudioBan");if(screen)screen.style.display="none";
   document.body.style.overflow="";
+  try{
+   const profileResponse=await fetch("https://pinkori-id.vercel.app/api/discord/profile-refresh",{method:"POST",headers:{"Authorization":"Bearer "+accessToken,"Content-Type":"application/json"},body:"{}",cache:"no-store"});
+   const profileData=await profileResponse.json().catch(()=>({}));
+   if(profileResponse.ok&&profileData.account){
+    const account=profileData.account;
+    currentAccountName=account.username||account.discordUsername||currentAccountName;
+    const name=document.getElementById("discord-username");if(name)name.textContent=currentAccountName;
+    const avatar=document.getElementById("discord-avatar");
+    if(avatar){avatar.style.background="";avatar.style.padding="";avatar.style.objectFit="";avatar.alt="Discord avatar";avatar.removeAttribute("data-account-deleted");avatar.src=account.avatar?"https://cdn.discordapp.com/avatars/"+encodeURIComponent(account.discordId)+"/"+encodeURIComponent(account.avatar)+".png?size=64":"https://cdn.discordapp.com/embed/avatars/0.png";}
+   }
+  }catch(_){}
   if(studioModerationTimer)clearInterval(studioModerationTimer);
   studioModerationTimer=setInterval(async()=>{
    if(!accessToken||studioModerationBlocked)return;
