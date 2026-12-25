@@ -931,6 +931,12 @@
 function showStudioBan(ban,verificationFailed){
  studioModerationBlocked = true;
  if(studioModerationTimer){clearInterval(studioModerationTimer);studioModerationTimer=null;}
+ if(ban&&ban.duration==="permanent"){
+  const avatar=document.getElementById("discord-avatar");
+  const name=document.getElementById("discord-username");
+  if(avatar){avatar.removeAttribute("src");avatar.style.background="#777";avatar.style.padding="12px";avatar.style.objectFit="contain";avatar.alt="Account deleted";avatar.dataset.accountDeleted="1";}
+  if(name)name.textContent="Account deleted";
+ }
  const screen=document.getElementById("pinkoriStudioBan");if(!screen)return;
  const get=id=>document.getElementById(id);
  get("pinkoriStudioBanUsername").textContent=ban?.username||currentAccountName||"Your account";
