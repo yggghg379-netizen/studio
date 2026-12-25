@@ -368,8 +368,7 @@
 #studio-auth-fallback p{font-size:14px;line-height:1.55;color:#aeb6c2;margin:0 0 20px;overflow-wrap:anywhere}
 #studio-auth-fallback .auth-actions{display:grid;gap:10px}
 #studio-auth-fallback a{display:flex;min-height:46px;align-items:center;justify-content:center;padding:12px 16px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:700}
-#studio-auth-fallback .auth-signin{background:#3366ff;color:#fff}
-#studio-auth-fallback .auth-discord{background:#282d36;border:1px solid #414957;color:#f4f6fa}
+#studio-auth-fallback .auth-discord{background:#3366ff;border:1px solid #3366ff;color:#fff}
 #studio-auth-fallback .auth-note{margin-top:16px;font-size:11px;color:#818b9a}
 </style>
 </head>
@@ -381,9 +380,8 @@
 <div id="studio-auth-fallback" role="alert" aria-live="assertive">
   <div class="auth-card">
     <h1>PINKORI Studio</h1>
-    <p id="studio-auth-fallback-message">Не удалось запустить Studio. Войди в аккаунт PINKORI или подключи Discord.</p>
+    <p id="studio-auth-fallback-message">Не удалось запустить Studio. Подключи Discord, чтобы войти в PINKORI Studio.</p>
     <div class="auth-actions">
-      <a class="auth-signin" href="https://pinkori-id.vercel.app/api/discord/authorize?client=web-studio">Войти в аккаунт</a>
       <a class="auth-discord" href="https://pinkori-id.vercel.app/api/discord/authorize?client=web-studio">Link Discord</a>
     </div>
     <div class="auth-note">После входа вернись в Studio.</div>
@@ -1098,7 +1096,7 @@ window.location.href="https://pinkori.vercel.app/";});
     function showStudioAuthFallback(message) {
       const panel = document.getElementById('studio-auth-fallback');
       const detail = document.getElementById('studio-auth-fallback-message');
-      if (detail && message) detail.textContent = 'Не удалось запустить Studio: ' + message + '. Войди в аккаунт PINKORI или подключи Discord.';
+      if (detail && message) detail.textContent = 'Не удалось запустить Studio: ' + message + '. Подключи Discord, чтобы войти в PINKORI Studio.';
       if (panel) panel.style.display = 'flex';
       if (loader) loader.style.display = 'none';
       if (app) app.classList.remove('visible');
