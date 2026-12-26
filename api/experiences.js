@@ -155,7 +155,7 @@ module.exports = async function handler(req, res) {
       const visibility = body.visibility === "public" ? "public" : body.visibility === "private" ? "private" : "";
       if (!visibility) return send(res, 400, { error: "Choose public or private visibility." });
       if (project.ownerId && project.ownerId !== session.discordId) return send(res, 403, { error: "You cannot change another creator's experience." });
-      if (visibility === "public" && project.surveyCompleted !== true || project.maturitySurveyVersion !== 2) return send(res, 403, { code: "MATURITY_SURVEY_REQUIRED", error: "Complete the Maturity Survey before publishing this experience." });
+      if (visibility === "public" && (project.surveyCompleted !== true || project.maturitySurveyVersion !== 2)) return send(res, 403, { code: "MATURITY_SURVEY_REQUIRED", error: "Complete the Maturity Survey before publishing this experience." });
       project.ownerId = session.discordId;
       project.developer = creatorName;
       project.visibility = visibility;
