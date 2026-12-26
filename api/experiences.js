@@ -93,7 +93,7 @@ module.exports = async function handler(req, res) {
       const ownedIds = new Set(projects.map(project => project && project.id).filter(Boolean));
       publicItems = publicItems.filter(item => item && !ownedIds.has(item.id));
       for (const project of projects) {
-        if (project && project.visibility === "public") publicItems.unshift({
+        if (project && project.visibility === "public" && project.archived !== true) publicItems.unshift({
           id: project.id, title: project.title, description: project.description,
           image: project.image || "", developer: normalizeDeveloper(project.developer, creatorName),
           genre: project.genre || "", voiceChat: project.voiceChat === true ? "Supported" : "Not Supported", ownerId: session.discordId,
@@ -169,6 +169,27 @@ module.exports = async function handler(req, res) {
           image: project.image || "", developer: normalizeDeveloper(project.developer, creatorName), genre: project.genre || "", voiceChat: project.voiceChat === true ? "Supported" : "Not Supported", ownerId: session.discordId,
           maturity: project.surveyCompleted ? project.maturity : "Not rated", visibility: "public",
           createdAt: project.createdAt, updatedAt: project.updatedAt,
+          featured: true, chart: true
+        });
+      }
+      await redis(["SET", publicKey, JSON.stringify(allPublic)]);
+    } else if (body.action === "archive") {
+      if (typeof body.archived !== "boolean") return send(res, 400, { error: "Choose whether the experience is archived." });
+      if (project.ownerId && project.ownerId !== session.discordId) return send(res, 403, { error: "You cannot change another creator's experience." });
+      project.ownerId = session.discordId;
+      project.archived = body.archived;
+      const allPublicRaw = await redis(["GET", publicKey]);
+      let allPublic = [];
+      if (allPublicRaw) { try { allPublic = JSON.parse(allPublicRaw); } catch (_) { allPublic = []; } }
+      if (!Array.isArray(allPublic)) allPublic = [];
+      allPublic = allPublic.filter(item => item && item.id !== project.id);
+      if (!body.archived && project.visibility === "public") {
+        allPublic.unshift({
+          id: project.id, title: project.title, description: project.description,
+          image: project.image || "", developer: normalizeDeveloper(project.developer, creatorName),
+          genre: project.genre || "", voiceChat: project.voiceChat === true ? "Supported" : "Not Supported",
+          ownerId: session.discordId, maturity: project.surveyCompleted ? project.maturity : "Not rated",
+          visibility: "public", createdAt: project.createdAt, updatedAt: project.updatedAt,
           featured: true, chart: true
         });
       }
