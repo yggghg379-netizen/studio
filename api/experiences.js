@@ -93,11 +93,11 @@ module.exports = async function handler(req, res) {
       const ownedIds = new Set(projects.map(project => project && project.id).filter(Boolean));
       publicItems = publicItems.filter(item => item && !ownedIds.has(item.id));
       for (const project of projects) {
-        if (project && project.visibility === "public" && project.archived !== true && project.surveyCompleted === true) publicItems.unshift({
+        if (project && project.visibility === "public" && project.archived !== true && project.surveyCompleted === true && project.maturitySurveyVersion === 2) publicItems.unshift({
           id: project.id, title: project.title, description: project.description,
           image: project.image || "", developer: normalizeDeveloper(project.developer, creatorName),
           genre: project.genre || "", voiceChat: project.voiceChat === true ? "Supported" : "Not Supported", ownerId: session.discordId,
-          maturity: project.surveyCompleted ? project.maturity : "Not rated",
+          maturity: project.surveyCompleted === true && project.maturitySurveyVersion === 2 ? project.maturity : "Not rated",
           visibility: "public", createdAt: project.createdAt, updatedAt: project.updatedAt,
           featured: true, chart: true
         });
@@ -155,7 +155,7 @@ module.exports = async function handler(req, res) {
       const visibility = body.visibility === "public" ? "public" : body.visibility === "private" ? "private" : "";
       if (!visibility) return send(res, 400, { error: "Choose public or private visibility." });
       if (project.ownerId && project.ownerId !== session.discordId) return send(res, 403, { error: "You cannot change another creator's experience." });
-      if (visibility === "public" && project.surveyCompleted !== true) return send(res, 403, { code: "MATURITY_SURVEY_REQUIRED", error: "Complete the Maturity Survey before publishing this experience." });
+      if (visibility === "public" && project.surveyCompleted !== true || project.maturitySurveyVersion !== 2) return send(res, 403, { code: "MATURITY_SURVEY_REQUIRED", error: "Complete the Maturity Survey before publishing this experience." });
       project.ownerId = session.discordId;
       project.developer = creatorName;
       project.visibility = visibility;
@@ -168,7 +168,7 @@ module.exports = async function handler(req, res) {
         allPublic.unshift({
           id: project.id, title: project.title, description: project.description,
           image: project.image || "", developer: normalizeDeveloper(project.developer, creatorName), genre: project.genre || "", voiceChat: project.voiceChat === true ? "Supported" : "Not Supported", ownerId: session.discordId,
-          maturity: project.surveyCompleted ? project.maturity : "Not rated", visibility: "public",
+          maturity: project.surveyCompleted === true && project.maturitySurveyVersion === 2 ? project.maturity : "Not rated", visibility: "public",
           createdAt: project.createdAt, updatedAt: project.updatedAt,
           featured: true, chart: true
         });
@@ -184,12 +184,12 @@ module.exports = async function handler(req, res) {
       if (allPublicRaw) { try { allPublic = JSON.parse(allPublicRaw); } catch (_) { allPublic = []; } }
       if (!Array.isArray(allPublic)) allPublic = [];
       allPublic = allPublic.filter(item => item && item.id !== project.id);
-      if (!body.archived && project.visibility === "public" && project.surveyCompleted === true) {
+      if (!body.archived && project.visibility === "public" && project.surveyCompleted === true && project.maturitySurveyVersion === 2) {
         allPublic.unshift({
           id: project.id, title: project.title, description: project.description,
           image: project.image || "", developer: normalizeDeveloper(project.developer, creatorName),
           genre: project.genre || "", voiceChat: project.voiceChat === true ? "Supported" : "Not Supported",
-          ownerId: session.discordId, maturity: project.surveyCompleted ? project.maturity : "Not rated",
+          ownerId: session.discordId, maturity: project.surveyCompleted === true && project.maturitySurveyVersion === 2 ? project.maturity : "Not rated",
           visibility: "public", createdAt: project.createdAt, updatedAt: project.updatedAt,
           featured: true, chart: true
         });
@@ -198,9 +198,14 @@ module.exports = async function handler(req, res) {
     } else if (body.action === "survey") {
       if (project.ownerId && project.ownerId !== session.discordId) return send(res, 403, { error: "You cannot change another creator's experience." });
       const answers = Array.isArray(body.answers) ? body.answers : [];
-      if (answers.length !== 5 || answers.some(value => !Number.isInteger(value) || value < 0 || value > 2)) return send(res, 400, { error: "Complete all maturity questions." });
+      if (body.version !== 2 || answers.length !== 25 || answers.some(value => !Number.isInteger(value) || value < 0 || value > 3)) return send(res, 400, { code: "MATURITY_SURVEY_INVALID", error: "Complete all 25 maturity questions using the current survey." });
       const score = answers.reduce((sum, value) => sum + value, 0);
-      project.maturity = score <= 2 ? "Minimal" : score <= 6 ? "Mild" : "Moderate";
+      const highRiskQuestions = [2,3,4,5,7,8,10,11,17,22];
+      const severeContent = highRiskQuestions.some(index => answers[index] === 3);
+      project.maturity = severeContent || score >= 34 ? "Moderate" : score >= 13 ? "Mild" : "Minimal";
+      project.maturitySurveyVersion = 2;
+      project.maturityAnswers = answers;
+      project.maturitySurveyCompletedAt = new Date().toISOString();
       project.surveyCompleted = true;
       if (project.visibility === "public" && project.archived !== true) {
         const allPublicRaw = await redis(["GET", publicKey]);
@@ -211,7 +216,7 @@ module.exports = async function handler(req, res) {
         const publicProject = {
           id: project.id, title: project.title, description: project.description,
           image: project.image || "", developer: normalizeDeveloper(project.developer, creatorName), genre: project.genre || "", voiceChat: project.voiceChat === true ? "Supported" : "Not Supported", ownerId: session.discordId,
-          maturity: project.surveyCompleted ? project.maturity : "Not rated", visibility: "public",
+          maturity: project.surveyCompleted === true && project.maturitySurveyVersion === 2 ? project.maturity : "Not rated", visibility: "public",
           createdAt: project.createdAt, updatedAt: new Date().toISOString(),
           featured: true, chart: true
         };
@@ -230,7 +235,7 @@ module.exports = async function handler(req, res) {
     }
     project.updatedAt = new Date().toISOString();
     projects[index] = project;
-    if (project.visibility === "public" && project.archived !== true && project.surveyCompleted === true && body.action !== "visibility" && body.action !== "survey") {
+    if (project.visibility === "public" && project.archived !== true && project.surveyCompleted === true && project.maturitySurveyVersion === 2 && body.action !== "visibility" && body.action !== "survey") {
       const allPublicRaw = await redis(["GET", publicKey]);
       let allPublic = [];
       if (allPublicRaw) { try { allPublic = JSON.parse(allPublicRaw); } catch (_) { allPublic = []; } }
@@ -239,7 +244,7 @@ module.exports = async function handler(req, res) {
       const publicProject = {
         id: project.id, title: project.title, description: project.description,
         image: project.image || "", developer: normalizeDeveloper(project.developer, creatorName), genre: project.genre || "", voiceChat: project.voiceChat === true ? "Supported" : "Not Supported", ownerId: session.discordId,
-        maturity: project.surveyCompleted ? project.maturity : "Not rated", visibility: "public",
+        maturity: project.surveyCompleted === true && project.maturitySurveyVersion === 2 ? project.maturity : "Not rated", visibility: "public",
         createdAt: project.createdAt, updatedAt: project.updatedAt,
         featured: true, chart: true
       };
