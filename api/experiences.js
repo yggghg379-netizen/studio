@@ -163,7 +163,7 @@ module.exports = async function handler(req, res) {
       if (allPublicRaw) { try { allPublic = JSON.parse(allPublicRaw); } catch (_) { allPublic = []; } }
       if (!Array.isArray(allPublic)) allPublic = [];
       allPublic = allPublic.filter(item => item && item.id !== project.id);
-      if (visibility === "public") {
+      if (visibility === "public" && project.archived !== true) {
         allPublic.unshift({
           id: project.id, title: project.title, description: project.description,
           image: project.image || "", developer: normalizeDeveloper(project.developer, creatorName), genre: project.genre || "", voiceChat: project.voiceChat === true ? "Supported" : "Not Supported", ownerId: session.discordId,
@@ -200,7 +200,7 @@ module.exports = async function handler(req, res) {
       const score = answers.reduce((sum, value) => sum + value, 0);
       project.maturity = score <= 2 ? "Minimal" : score <= 6 ? "Mild" : "Moderate";
       project.surveyCompleted = true;
-      if (project.visibility === "public") {
+      if (project.visibility === "public" && project.archived !== true) {
         const allPublicRaw = await redis(["GET", publicKey]);
         let allPublic = [];
         if (allPublicRaw) { try { allPublic = JSON.parse(allPublicRaw); } catch (_) { allPublic = []; } }
@@ -228,7 +228,7 @@ module.exports = async function handler(req, res) {
     }
     project.updatedAt = new Date().toISOString();
     projects[index] = project;
-    if (project.visibility === "public" && body.action !== "visibility" && body.action !== "survey") {
+    if (project.visibility === "public" && project.archived !== true && body.action !== "visibility" && body.action !== "survey") {
       const allPublicRaw = await redis(["GET", publicKey]);
       let allPublic = [];
       if (allPublicRaw) { try { allPublic = JSON.parse(allPublicRaw); } catch (_) { allPublic = []; } }
