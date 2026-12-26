@@ -93,7 +93,7 @@ module.exports = async function handler(req, res) {
       const ownedIds = new Set(projects.map(project => project && project.id).filter(Boolean));
       publicItems = publicItems.filter(item => item && !ownedIds.has(item.id));
       for (const project of projects) {
-        if (project && project.visibility === "public" && project.archived !== true) publicItems.unshift({
+        if (project && project.visibility === "public" && project.archived !== true && project.surveyCompleted === true) publicItems.unshift({
           id: project.id, title: project.title, description: project.description,
           image: project.image || "", developer: normalizeDeveloper(project.developer, creatorName),
           genre: project.genre || "", voiceChat: project.voiceChat === true ? "Supported" : "Not Supported", ownerId: session.discordId,
@@ -155,6 +155,7 @@ module.exports = async function handler(req, res) {
       const visibility = body.visibility === "public" ? "public" : body.visibility === "private" ? "private" : "";
       if (!visibility) return send(res, 400, { error: "Choose public or private visibility." });
       if (project.ownerId && project.ownerId !== session.discordId) return send(res, 403, { error: "You cannot change another creator's experience." });
+      if (visibility === "public" && project.surveyCompleted !== true) return send(res, 403, { code: "MATURITY_SURVEY_REQUIRED", error: "Complete the Maturity Survey before publishing this experience." });
       project.ownerId = session.discordId;
       project.developer = creatorName;
       project.visibility = visibility;
@@ -183,7 +184,7 @@ module.exports = async function handler(req, res) {
       if (allPublicRaw) { try { allPublic = JSON.parse(allPublicRaw); } catch (_) { allPublic = []; } }
       if (!Array.isArray(allPublic)) allPublic = [];
       allPublic = allPublic.filter(item => item && item.id !== project.id);
-      if (!body.archived && project.visibility === "public") {
+      if (!body.archived && project.visibility === "public" && project.surveyCompleted === true) {
         allPublic.unshift({
           id: project.id, title: project.title, description: project.description,
           image: project.image || "", developer: normalizeDeveloper(project.developer, creatorName),
@@ -195,6 +196,7 @@ module.exports = async function handler(req, res) {
       }
       await redis(["SET", publicKey, JSON.stringify(allPublic)]);
     } else if (body.action === "survey") {
+      if (project.ownerId && project.ownerId !== session.discordId) return send(res, 403, { error: "You cannot change another creator's experience." });
       const answers = Array.isArray(body.answers) ? body.answers : [];
       if (answers.length !== 5 || answers.some(value => !Number.isInteger(value) || value < 0 || value > 2)) return send(res, 400, { error: "Complete all maturity questions." });
       const score = answers.reduce((sum, value) => sum + value, 0);
@@ -228,7 +230,7 @@ module.exports = async function handler(req, res) {
     }
     project.updatedAt = new Date().toISOString();
     projects[index] = project;
-    if (project.visibility === "public" && project.archived !== true && body.action !== "visibility" && body.action !== "survey") {
+    if (project.visibility === "public" && project.archived !== true && project.surveyCompleted === true && body.action !== "visibility" && body.action !== "survey") {
       const allPublicRaw = await redis(["GET", publicKey]);
       let allPublic = [];
       if (allPublicRaw) { try { allPublic = JSON.parse(allPublicRaw); } catch (_) { allPublic = []; } }
