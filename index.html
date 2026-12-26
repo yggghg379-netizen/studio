@@ -1019,42 +1019,19 @@
     }
 
     function openMaturitySurvey(id) {
-      const questions = [
-        { q: 'Does the game contain violence or combat?', a: ['No violence', 'Cartoon or mild combat', 'Realistic or intense violence'] },
-        { q: 'Does the game contain frightening or disturbing scenes?', a: ['No', 'Mild suspense', 'Strong horror or disturbing scenes'] },
-        { q: 'Does the game contain strong language?', a: ['No', 'Occasional mild language', 'Frequent strong language'] },
-        { q: 'Does the game include gambling, drugs, or alcohol?', a: ['None', 'Mentioned or shown mildly', 'Use, promotion, or detailed depiction'] },
-        { q: 'Does the game include user-generated social interactions?', a: ['No communication features', 'Limited or moderated communication', 'Open chat or unmoderated interactions'] }
-      ];
-      const markup = '<form id="maturity-form"><p class="survey-intro">Answer all five questions honestly. Your answers determine the maturity level shown for this experience.</p>' +
-        questions.map((item, index) => '<fieldset class="survey-question"><legend>' + (index + 1) + '. ' + item.q + '</legend>' +
-          item.a.map((answer, value) => '<label class="survey-option"><input type="radio" name="q' + index + '" value="' + value + '" required><span>' + answer + '</span></label>').join('') +
-        '</fieldset>').join('') +
+      const questions = [["Does the game depict physical violence or combat?",["No physical violence","Stylized or cartoon combat without visible injuries","Realistic fighting or visible injuries","Graphic, prolonged, or highly realistic violence"]],["How is blood shown in the game?",["No blood","Small, stylized, or non-realistic effects","Visible realistic blood","Frequent or graphic blood effects"]],["Are serious bodily injuries shown?",["No injuries are shown","Minor or non-detailed injuries","Realistic serious injuries","Detailed, graphic depictions of severe injuries"]],["Does the game depict dismemberment or mutilation?",["No","Only implied or off-screen","Brief non-detailed depictions","Visible, detailed, or repeated depictions"]],["Does the game depict torture or prolonged cruelty?",["No","Mentioned or implied only","Brief scenes without graphic detail","Detailed or prolonged scenes"]],["How are deaths or killings depicted?",["No deaths or killings","Deaths are implied or happen off-screen","Deaths are shown without graphic detail","Realistic or graphic depictions of killing"]],["How realistic is the use of weapons and combat?",["No weapons or combat","Fantasy or clearly unrealistic weapons","Realistic weapons or combat","Realistic combat with graphic consequences"]],["Does the game depict self-harm?",["No","Mentioned only","Briefly shown without detail","Detailed or repeated depiction"]],["Does the game depict suicide or attempted suicide?",["No","Mentioned or implied only","A non-detailed scene is shown","A detailed or repeated scene is shown"]],["Does the game contain sexual themes or sexual activity?",["No sexual content","Mild romantic references only","Strong sexual references or suggestive scenes","Explicit sexual activity or graphic sexual content"]],["Does the game depict sexual violence or coercion?",["No","Mentioned or implied only","A non-detailed scene or threat is shown","Detailed or prolonged depiction"]],["Does the game contain nudity or exposed body parts?",["No nudity","Non-sexual or brief non-explicit nudity","Frequent or suggestive nudity","Explicit nudity or sexualized graphic imagery"]],["How are illegal drugs represented?",["No references to drugs","References only","Use is shown without detail","Detailed use, preparation, or promotion"]],["Does the game depict alcohol, tobacco, or vaping?",["No","References only","Use is shown","Frequent use or detailed depiction of intoxication"]],["How intense is the horror or frightening content?",["No horror content","Mild suspense or cartoon scares","Intense horror, threats, or disturbing imagery","Extreme, prolonged, or highly realistic horror"]],["Does the game include psychological abuse, threats, or coercion?",["No","Mild conflict or brief threats","Repeated intimidation or psychological abuse","Severe, prolonged, or realistic psychological abuse"]],["Does the game include hate speech, discrimination, or targeted harassment?",["No","Mild references in a clearly critical context","Repeated slurs, hateful statements, or targeted harassment","Severe hateful or dehumanizing content"]],["Does the game depict cruelty to animals?",["No","Implied or mentioned only","Brief non-detailed depiction","Realistic or graphic depiction"]],["How strong is the language used in the game?",["No profanity","Occasional mild language","Frequent strong profanity or insults","Persistent extreme profanity, slurs, or degrading language"]],["Does the game include gambling or paid random rewards?",["No gambling or paid random rewards","Fictional rewards with no purchase or value","Random rewards purchasable with in-game currency bought for money","Betting or gambling involving money or items of value"]],["Does the game show or encourage dangerous criminal acts?",["No","Mentioned only or clearly condemned","Acts are shown without practical detail","Acts are presented positively or with actionable detail"]],["How are death, grief, or disturbing real-world events treated?",["Not present","Brief, non-disturbing references","Prominent or emotionally intense depictions","Graphic, prolonged, or highly disturbing depictions"]],["Does the game depict disasters or mass-casualty events?",["No","Mentioned or shown from a distance","Direct scenes without graphic injuries","Graphic or highly realistic scenes of mass harm"]],["What communication or user-generated content can players access?",["No player communication or user-generated content","Preset messages or tightly restricted content","Chat or uploads with active moderation and filters","Open chat or uploads with limited moderation"]],["How often can players encounter the most mature content?",["It does not appear","Rarely and optionally","Repeatedly during normal gameplay","Frequently, prominently, or unavoidably"]]];
+      const markup = '<form id="maturity-form"><p class="survey-intro">This survey evaluates the actual content of this experience. Answer all 25 questions honestly. Include gameplay, cutscenes, dialogue, optional areas, and player interactions. The highest-severity content may affect the final maturity level.</p><p class="survey-intro"><strong>25 questions · 4 answer levels</strong></p>' +
+        questions.map((item,index) => '<fieldset class="survey-question"><legend>'+(index+1)+'. '+item[0]+'</legend>'+item[1].map((answer,value)=>'<label class="survey-option"><input type="radio" name="q'+index+'" value="'+value+'" required><span>'+answer+'</span></label>').join('')+'</fieldset>').join('') +
         '<p class="form-error" id="survey-error" role="alert"></p><div class="form-actions"><button type="button" class="secondary-button" id="survey-cancel">Cancel</button><button type="submit" class="blue-button" id="survey-submit">Submit Survey</button></div></form>';
       const body = showModal('Maturity Survey', markup, true);
       body.querySelector('#survey-cancel').addEventListener('click', () => openEdit(id));
       body.querySelector('#maturity-form').addEventListener('submit', async event => {
         event.preventDefault();
-        const answers = questions.map((_, index) => {
-          const selected = body.querySelector('input[name="q' + index + '"]:checked');
-          return selected ? Number(selected.value) : null;
-        });
-        if (answers.some(value => value === null)) {
-          body.querySelector('#survey-error').textContent = 'Answer every question before submitting.';
-          return;
-        }
-        const button = body.querySelector('#survey-submit');
-        button.disabled = true;
-        button.textContent = 'Checking...';
-        try {
-          await apiRequest('PATCH', { id, action: 'survey', answers });
-          await loadExperiences();
-          openEdit(id);
-        } catch (error) {
-          body.querySelector('#survey-error').textContent = error.message;
-          button.disabled = false;
-          button.textContent = 'Submit Survey';
-        }
+        const answers = questions.map((_,index) => { const selected=body.querySelector('input[name="q'+index+'"]:checked'); return selected ? Number(selected.value) : null; });
+        if (answers.length !== 25 || answers.some(value => value === null)) { body.querySelector('#survey-error').textContent = 'Answer all 25 questions before submitting.'; return; }
+        const button=body.querySelector('#survey-submit');button.disabled=true;button.textContent='Checking...';
+        try { await apiRequest('PATCH',{id,action:'survey',answers,version:2}); await loadExperiences(); openEdit(id); }
+        catch(error){body.querySelector('#survey-error').textContent=error.message;button.disabled=false;button.textContent='Submit Survey';}
       });
     }
 
