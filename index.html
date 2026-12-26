@@ -458,9 +458,8 @@
       <!-- ВКЛАДКА ARCHIVE -->
       <section id="tab-archive" class="view-section">
         <h1 class="welcome-title">Archive</h1>
-        <div class="empty-state">
-          Архив пуст
-        </div>
+        <div class="section-header"><h3>Archived Experiences</h3></div>
+        <div class="cards-grid" id="archive-grid"></div>
       </section>
     </main>
   </div>
@@ -610,14 +609,18 @@
     function renderGrids() {
       const homeGrid = document.getElementById('home-grid');
       const expGrid = document.getElementById('experiences-grid');
+      const archiveGrid = document.getElementById('archive-grid');
       homeGrid.replaceChildren();
       expGrid.replaceChildren();
-      if (!experiences.length) {
-        homeGrid.innerHTML = '<div class="empty-state">You have no experiences yet.</div>';
-        expGrid.innerHTML = '<div class="empty-state">Your experiences will appear here.</div>';
-        return;
+      archiveGrid.replaceChildren();
+      const active = experiences.filter(project => project && project.archived !== true);
+      const archived = experiences.filter(project => project && project.archived === true);
+      if (!active.length) {
+        homeGrid.innerHTML = '<div class="empty-state">You have no active experiences yet.</div>';
+        expGrid.innerHTML = '<div class="empty-state">Your active experiences will appear here.</div>';
       }
-      experiences.forEach(project => {
+      if (!archived.length) archiveGrid.innerHTML = '<div class="empty-state">Your archive is empty.</div>';
+      active.forEach(project => {
         [homeGrid, expGrid].forEach(grid => {
           const card = document.createElement('article');
           card.className = 'experience-card';
@@ -636,6 +639,28 @@
           card.append(image, details);
           grid.append(card);
         });
+      });
+      archived.forEach(project => {
+        const card = document.createElement('article');
+        card.className = 'experience-card';
+        const image = createCoverFrame(project.image, project.title);
+        const details = document.createElement('div');
+        details.className = 'experience-card-body';
+        const title = document.createElement('h3');
+        title.textContent = project.title;
+        const description = document.createElement('p');
+        description.textContent = project.description;
+        const restore = document.createElement('button');
+        restore.className = 'blue-button card-edit';
+        restore.textContent = 'Restore';
+        restore.addEventListener('click', () => toggleArchive(project.id, false));
+        const edit = document.createElement('button');
+        edit.className = 'secondary-button';
+        edit.textContent = 'Edit';
+        edit.addEventListener('click', () => openEdit(project.id));
+        details.append(title, description, restore, edit);
+        card.append(image, details);
+        archiveGrid.append(card);
       });
     }
 
@@ -859,6 +884,10 @@
           <button type="button" class="blue-button" id="voice-chat-button">${project.voiceChat === true ? 'Turn Off' : 'Turn On'}</button>
         </section>
         <div class="engine-row"><div><h3>Game Engine</h3><p>Open the development workspace for this experience.</p></div><button type="button" class="blue-button" id="open-engine">Open Engine</button></div>
+        <section class="maturity-panel">
+          <div><h3>Archive</h3><p>${project.archived === true ? "This experience is archived and hidden from public listings." : "Move this experience to Archive. It will be hidden from public listings until restored."}</p></div>
+          <button type="button" class="blue-button" id="archive-experience">${project.archived === true ? "Restore Experience" : "Move to Archive"}</button>
+        </section>
         <div class="delete-row"><button type="button" class="danger-button" id="delete-experience">Delete Experience</button></div>`);
       attachCoverImage(body.querySelector('#edit-cover-frame'), project.image, project.title);
       bindImageUpload(body);
@@ -869,6 +898,7 @@
       body.querySelector('#voice-chat-button').addEventListener('click', () => toggleVoiceChat(id));
       body.querySelector('#open-engine').addEventListener('click', openEngineNotice);
       body.querySelector('#delete-experience').addEventListener('click', () => deleteExperience(id));
+      body.querySelector('#archive-experience').addEventListener('click', () => toggleArchive(id, project.archived !== true));
     }
 
     async function toggleVoiceChat(id) {
@@ -902,6 +932,34 @@
         const status = document.querySelector('#visibility-status');
         if (status) status.textContent = error.message || 'Could not change visibility.';
         if (button) { button.disabled = false; button.textContent = project.visibility === 'public' ? 'Make Private' : 'Make Public'; }
+      }
+    }
+
+    async function toggleArchive(id, archived) {
+      const project = experiences.find(item => item && item.id === id);
+      if (!project) return;
+      const action = archived ? 'move this experience to Archive' : 'restore this experience';
+      if (!window.confirm('Are you sure you want to ' + action + '?')) return;
+      const button = document.querySelector('#archive-experience');
+      if (button) { button.disabled = true; button.textContent = archived ? 'Archiving...' : 'Restoring...'; }
+      try {
+        await apiRequest('PATCH', { id, action: 'archive', archived });
+        await loadExperiences();
+        closeModal();
+        switchTab(archived ? 'archive' : 'experiences');
+      } catch (error) {
+        const body = document.querySelector('#studio-modal-overlay .studio-modal-body');
+        if (body) {
+          let message = body.querySelector('#archive-error');
+          if (!message) {
+            message = document.createElement('p');
+            message.id = 'archive-error';
+            message.className = 'form-error';
+            body.querySelector('#archive-experience').before(message);
+          }
+          message.textContent = error.message || 'Could not update archive status.';
+        }
+        if (button) { button.disabled = false; button.textContent = archived ? 'Move to Archive' : 'Restore Experience'; }
       }
     }
 
